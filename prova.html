@@ -4724,8 +4724,40 @@ Volver al sonido 1 = 6"></textarea>
 
   /* Importador local, sin IA ni peticiones de red. */
 
+  const manualChordRe=/^[A-G](?:#|b)?(?:maj7|maj9|m7b5|m|m7|m9|m6|m11|m13|7|9|11|13|6|sus2|sus4|add9|dim|dim7|aug)?(?:\/[A-G](?:#|b)?)?$/;
+  const manualNames='intro|introducción|estrofa|verse|verso|estribillo|chorus|coro|tornada|pre[- ]?chorus|pre[- ]?estribillo|puente|bridge|pont|solo|instrumental|outro|final';
+  const manualNameRe=new RegExp('^('+manualNames+')(?:\\s+(\\d+))?\\s*(:)?\\s*(.*)$','i');
+  const manualCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  const manualTokens=line=>Array.from(line.matchAll(/\S+/g));
+  const manualIsChordLine=line=>{const t=manualTokens(line);return t.length>0&&t.every(m=>manualChordRe.test(m[0]));};
+  function hasAboveChords(text){return String(text).split(/\r?\n/).some(l=>!l.includes('[')&&manualIsChordLine(l));}
+  let manualSnapped=0;
+  function manualSnap(line,at){
+    at=Math.min(Math.max(at,0),line.length);
+    if(at<=0||at>=line.length||/\s/.test(line[at-1])||/\s/.test(line[at]))return at;
+    let st=at;while(st>0&&!/\s/.test(line[st-1]))st--;
+    let en=at;while(en<line.length&&!/\s/.test(line[en]))en++;
+    let nx=en;while(nx<line.length&&/\s/.test(line[nx]))nx++;
+    const back=at-st,fwd=nx-at,hasNext=nx<line.length;
+    let to=at;
+    if(back<=3&&(!hasNext||back<=fwd))to=st;else if(hasNext&&fwd<=3)to=nx;
+    if(to!==at)manualSnapped++;
+    return to;
+  }
   function splitManualSong(text){
-    const lines=String(text).replace(/\r\n?/g,'\n').split('\n');
+    const raw=String(text).replace(/\r\n?/g,'\n').split('\n');
+    const lines=[];
+    raw.forEach((l,i)=>{
+      const t=l.trim();const m=(t.startsWith('[')||t.startsWith('##'))?null:t.match(manualNameRe);
+      if(m){
+        const label=manualCap(m[1])+(m[2]?' '+m[2]:'');const colon=!!m[3];const rest=m[4].trim();
+        const prevBlank=i===0||!raw[i-1].trim();const nextFilled=!!(raw[i+1]&&raw[i+1].trim());
+        const restChords=!!rest&&manualTokens(rest).every(x=>manualChordRe.test(x[0]));
+        if(restChords){lines.push('## '+label);lines.push(rest);return;}
+        if(!rest&&(colon||(prevBlank&&nextFilled))){lines.push('## '+label);return;}
+      }
+      lines.push(l);
+    });
     const heading=line=>{const t=line.trim();if(/^##\s+\S/.test(t))return t.replace(/^##\s+/,'');const m=t.match(/^\[(intro|introducción|estrofa|verse|verso|estribillo|chorus|coro|tornada|pre[- ]?chorus|pre[- ]?estribillo|puente|bridge|pont|solo|instrumental|outro|final)(?:\s+(\d+))?\]$/i);return m?m[1]+(m[2]?' '+m[2]:''):null;};
     const labeled=lines.some(l=>heading(l)!==null);
     const blocks=[];let title='',body=[];
@@ -4735,24 +4767,22 @@ Volver al sonido 1 = 6"></textarea>
   }
   function convertAboveChords(text){
     const lines=text.replace(/\t/g,'    ').split('\n');const out=[];
-    const chord=/^[A-G](?:#|b)?(?:maj7|maj9|m7b5|m|m7|m9|m6|m11|m13|7|9|11|13|6|sus2|sus4|add9|dim|dim7|aug)?(?:\/[A-G](?:#|b)?)?$/;
-    const tokens=line=>Array.from(line.matchAll(/\S+/g));
-    const isChordLine=line=>{const t=tokens(line);return t.length>0&&t.every(m=>chord.test(m[0]));};
     for(let i=0;i<lines.length;i++){
-      const line=lines[i];if(!isChordLine(line)){out.push(line);continue;}
-      const ts=tokens(line);const next=lines[i+1];
-      if(next!==undefined&&next.trim()&&!isChordLine(next)&&!next.includes('[')){
-        let merged=next;for(let j=ts.length-1;j>=0;j--){const at=Math.min(ts[j].index,merged.length);merged=merged.slice(0,at)+'['+ts[j][0]+']'+merged.slice(at);}out.push(merged);i++;
+      const line=lines[i];if(line.includes('[')||!manualIsChordLine(line)){out.push(line);continue;}
+      const ts=manualTokens(line);const next=lines[i+1];
+      if(next!==undefined&&next.trim()&&!manualIsChordLine(next)&&!next.includes('[')){
+        const pos=ts.map(t=>manualSnap(next,Math.min(t.index,next.length)));
+        let merged=next;for(let j=ts.length-1;j>=0;j--){merged=merged.slice(0,pos[j])+'['+ts[j][0]+']'+merged.slice(pos[j]);}out.push(merged);i++;
       }else out.push(ts.map(m=>'['+m[0]+']').join(' '));
     }return out.join('\n');
   }
   function manualContent(blocks){return blocks.map(b=>'## '+b.title.replace(/[\r\n]/g,' ')+'\n'+b.body).join('\n\n');}
   const manualDialog=document.createElement('div');manualDialog.hidden=true;manualDialog.setAttribute('role','dialog');manualDialog.setAttribute('aria-modal','true');manualDialog.setAttribute('aria-label','Importar lletra i acords');manualDialog.id='manual-song-dialog';
   manualDialog.innerHTML=`<h2>Añadir letra y acordes</h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra. Los acordes los aportas tú.</p>
-  <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label>
+  <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label><label>BPM (opcional)<input id="ms-bpm" inputmode="numeric" placeholder="80"></label><label>Duración mm:ss (opcional; sirve para estimar los tiempos de sección)<input id="ms-dur" placeholder="4:30"></label>
   <label>Letra con acordes, si los tienes<textarea id="ms-source" rows="7" placeholder="[Estrofa]\n[Am]Tu letra...\n\n[Estribillo]\n[C]Tu letra..."></textarea></label>
   <label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button><p id="ms-status" role="status" aria-live="polite"></p>
-  <div id="ms-blocks"></div>
+  <div id="ms-blocks"></div><h3 id="ms-preview-title" hidden>Vista previa</h3><div class="preview-box" id="ms-preview" hidden></div>
   <div id="ms-chords" hidden><label>Acorde<select id="ms-root"></select><select id="ms-quality"></select></label><button type="button" id="ms-insert">Insertar acorde donde está el cursor</button><p>Selecciona primero una posición en la letra de una parte. También puedes escribir [Am], [G7] o [D/F#].</p></div>
   <button type="button" id="ms-add">Añadir parte vacía</button> <button type="button" id="ms-review">Revisar y guardar en el editor</button> <button type="button" id="ms-close">Cerrar</button>`;
   const manualStyle=document.createElement('style');manualStyle.textContent=`#manual-song-dialog[hidden]{display:none!important}#manual-song-dialog{position:fixed;z-index:300;top:5vh;left:50%;transform:translateX(-50%);box-shadow:0 0 0 100vmax #000b;background:var(--panel,#101b2c);color:var(--text,white);border:1px solid #23cde0;border-radius:16px;width:min(720px,94vw);max-height:88vh;overflow:auto;padding:20px;box-sizing:border-box}#manual-song-dialog::backdrop{background:#000b}#manual-song-dialog input,#manual-song-dialog textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0 12px;padding:10px;background:var(--panel-2,#1b2b42);color:inherit;border:1px solid #607080;border-radius:6px}#manual-song-dialog input[type=checkbox]{display:inline-block;width:22px;height:22px;margin:0 10px 0 0;padding:0;vertical-align:middle}#manual-song-dialog button,#manual-song-dialog select{padding:10px;margin:4px;min-height:44px}#manual-song-dialog section{border:1px solid #607080;border-radius:10px;padding:12px;margin:12px 0}`;
@@ -4766,28 +4796,41 @@ Volver al sonido 1 = 6"></textarea>
     const normalized=manualBlocks.map(b=>b.body.trim().toLowerCase().replace(/\[[^\]]+\]/g,'').replace(/[.,;:!?¡¿]/g,'').replace(/\s+/g,' ').trim());
     manualBlocks.forEach((b,i)=>{
       const section=document.createElement('section');const label=document.createElement('label');label.textContent='Nombre de la parte '+(i+1);
-      const name=document.createElement('input');name.value=b.title;name.setAttribute('aria-label',label.textContent);name.oninput=()=>b.title=name.value;label.appendChild(name);section.appendChild(label);
+      const name=document.createElement('input');name.value=b.title;name.setAttribute('aria-label',label.textContent);name.oninput=()=>{b.title=name.value;refreshManualPreview();};label.appendChild(name);section.appendChild(label);
       if(normalized[i]&&normalized.indexOf(normalized[i])!==i){const note=document.createElement('p');note.textContent='Texto repetido: podría ser un estribillo. Confirma su nombre.';section.appendChild(note);}
-      const area=document.createElement('textarea');area.rows=5;area.value=b.body;area.setAttribute('aria-label','Letra y acordes de la parte '+(i+1));area.oninput=()=>b.body=area.value;area.onfocus=()=>manualTarget={area,block:b};section.appendChild(area);
+      const area=document.createElement('textarea');area.rows=5;area.value=b.body;area.setAttribute('aria-label','Letra y acordes de la parte '+(i+1));area.oninput=()=>{b.body=area.value;refreshManualPreview();};area.onfocus=()=>manualTarget={area,block:b};section.appendChild(area);
       function action(text,fn,disabled=false){const button=document.createElement('button');button.type='button';button.textContent=text;button.disabled=disabled;button.onclick=fn;section.appendChild(button);}
       action('↑ Subir',()=>{[manualBlocks[i-1],manualBlocks[i]]=[b,manualBlocks[i-1]];renderManualBlocks();},i===0);
       action('↓ Bajar',()=>{[manualBlocks[i+1],manualBlocks[i]]=[b,manualBlocks[i+1]];renderManualBlocks();},i===manualBlocks.length-1);
       action('Repetir',()=>{manualBlocks.splice(i+1,0,{...b});renderManualBlocks();});
       let deleteArmed=false;action('Eliminar',()=>{if(!deleteArmed){deleteArmed=true;ms('status').textContent='Pulsa otra vez Eliminar en esta parte para confirmarlo.';return;}manualBlocks.splice(i,1);renderManualBlocks();});
       ms('blocks').appendChild(section);
-    });ms('chords').hidden=!manualBlocks.length;
+    });ms('chords').hidden=!manualBlocks.length;refreshManualPreview();
   }
+  function refreshManualPreview(){const box=ms('preview');const has=manualBlocks.length>0;box.hidden=!has;ms('preview-title').hidden=!has;if(!has)return;try{box.innerHTML=renderParsedContent(parseContent(manualContent(manualBlocks)),0,false);}catch(e){box.textContent=manualContent(manualBlocks);}}
   const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='btn btn-accent';manualButton.textContent='＋ Importar letra y acordes';document.getElementById('btn-new-song').after(manualButton);
   manualButton.onclick=()=>(manualDialog.hidden=false);ms('close').onclick=()=>(manualDialog.hidden=true);
   let splitArmed=false;
-  ms('split').onclick=()=>{if(manualBlocks.length&&!splitArmed){splitArmed=true;ms('status').textContent='Pulsa otra vez Organizar partes para sustituir el borrador por el texto inicial.';return;}splitArmed=false;manualBlocks=splitManualSong(ms('source').value);if(ms('above').checked)manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));renderManualBlocks();ms('status').textContent=manualBlocks.length+' partes. Revisa nombres y acordes. La conversión conserva columnas aproximadas; no deduce armonía.';};
+  let aboveTouched=false;ms('above').onchange=()=>{aboveTouched=true;};
+  ms('source').addEventListener('input',()=>{if(!aboveTouched)ms('above').checked=hasAboveChords(ms('source').value);});
+  ms('split').onclick=()=>{
+    if(manualBlocks.length&&!splitArmed){splitArmed=true;ms('status').textContent='Pulsa otra vez Organizar partes para sustituir el borrador por el texto inicial.';return;}
+    splitArmed=false;manualBlocks=splitManualSong(ms('source').value);
+    const auto=!aboveTouched&&manualBlocks.some(b=>hasAboveChords(b.body));if(auto)ms('above').checked=true;
+    manualSnapped=0;let converted=false;
+    if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
+    renderManualBlocks();
+    ms('status').textContent=manualBlocks.length+' partes.'+(converted?' Acordes convertidos'+(manualSnapped?' ('+manualSnapped+' ajustados al inicio de palabra)':'')+'.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+  };
   ms('add').onclick=()=>{manualBlocks.push({title:'Parte '+(manualBlocks.length+1),body:''});renderManualBlocks();};
-  ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
+  ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;refreshManualPreview();area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
   ms('review').onclick=()=>{
     if(!ms('title').value.trim()||!manualBlocks.length){ms('status').textContent='Indica título y organiza al menos una parte.';return;}
     if(manualBlocks.some(b=>!b.title.trim())){ms('status').textContent='Todas las partes deben tener nombre.';return;}
     (manualDialog.hidden=true);openEditor(null);manualImportPending=true;document.getElementById('manual-enable-ableton').parentElement.hidden=false;
     fTitle.value=ms('title').value.trim();fArtist.value=ms('artist').value.trim();fContent.value=manualContent(manualBlocks);editorSectionTimes=[];updatePreview();
+    const durTxt=ms('dur').value.trim();if(ms('bpm').value.trim())fBpm.value=ms('bpm').value.trim();if(durTxt)fDuration.value=durTxt;
+    if(durTxt&&parseDurationSeconds(durTxt))applyEstimatedSectionTimes();
     ms('status').textContent='Borrador enviado al editor. Pulsa Guardar allí para conservarlo.';
   };
   const manualEnableLabel=document.createElement('label');manualEnableLabel.hidden=true;
