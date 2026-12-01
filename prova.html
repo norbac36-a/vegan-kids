@@ -4729,12 +4729,16 @@ Volver al sonido 1 = 6"></textarea>
   const manualNameRe=new RegExp('^('+manualNames+')(?:\\s+(\\d+))?\\s*(:)?\\s*(.*)$','i');
   const manualCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
   const manualTokens=line=>Array.from(line.matchAll(/\S+/g));
-  const manualIsChordLine=line=>{const t=manualTokens(line);return t.length>0&&t.every(m=>manualChordRe.test(m[0]));};
+  const manualClean=line=>line.replace(/[()]/g,' ');
+  const manualIsChordLine=line=>{const t=manualTokens(manualClean(line));return t.length>0&&t.every(m=>manualChordRe.test(m[0]));};
   function hasAboveChords(text){return String(text).split(/\r?\n/).some(l=>!l.includes('[')&&manualIsChordLine(l));}
   let manualSnapped=0;
+  function manualFixApostrophes(text){let n=0;const out=String(text).replace(/(\p{L})\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";}).replace(/(^|[\s"(])\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";});return {text:out,count:n};}
   function manualSnap(line,at){
     at=Math.min(Math.max(at,0),line.length);
-    if(at<=0||at>=line.length||/\s/.test(line[at-1])||/\s/.test(line[at]))return at;
+    if(at<=0||at>=line.length)return at;
+    if(/\s/.test(line[at])){let nx0=at;while(nx0<line.length&&/\s/.test(line[nx0]))nx0++;if(nx0<line.length){manualSnapped++;return nx0;}return at;}
+    if(/\s/.test(line[at-1]))return at;
     let st=at;while(st>0&&!/\s/.test(line[st-1]))st--;
     let en=at;while(en<line.length&&!/\s/.test(line[en]))en++;
     let nx=en;while(nx<line.length&&/\s/.test(line[nx]))nx++;
@@ -4744,7 +4748,7 @@ Volver al sonido 1 = 6"></textarea>
     if(to!==at)manualSnapped++;
     return to;
   }
-  function splitManualSong(text){
+  function splitManualSong(text,single){
     const raw=String(text).replace(/\r\n?/g,'\n').split('\n');
     const lines=[];
     raw.forEach((l,i)=>{
@@ -4762,14 +4766,14 @@ Volver al sonido 1 = 6"></textarea>
     const labeled=lines.some(l=>heading(l)!==null);
     const blocks=[];let title='',body=[];
     function flush(){if(title||body.some(l=>l.trim()))blocks.push({title:title||'Parte '+(blocks.length+1),body:body.join('\n').replace(/^\n+|\n+$/g,'')});title='';body=[];}
-    for(const line of lines){const h=heading(line);if(h!==null){flush();title=h;}else if(!line.trim()&&!labeled){flush();}else body.push(line);}
-    flush();return blocks;
+    for(const line of lines){const h=heading(line);if(h!==null){flush();title=h;}else if(!line.trim()&&!labeled&&!single){flush();}else body.push(line.replace(/\s+$/,''));}
+    flush();if(single&&!labeled&&blocks.length===1)blocks[0].title='Letra';return blocks;
   }
   function convertAboveChords(text){
     const lines=text.replace(/\t/g,'    ').split('\n');const out=[];
     for(let i=0;i<lines.length;i++){
       const line=lines[i];if(line.includes('[')||!manualIsChordLine(line)){out.push(line);continue;}
-      const ts=manualTokens(line);const next=lines[i+1];
+      const ts=manualTokens(manualClean(line));const next=lines[i+1];
       if(next!==undefined&&next.trim()&&!manualIsChordLine(next)&&!next.includes('[')){
         const pos=ts.map(t=>manualSnap(next,Math.min(t.index,next.length)));
         let merged=next;for(let j=ts.length-1;j>=0;j--){merged=merged.slice(0,pos[j])+'['+ts[j][0]+']'+merged.slice(pos[j]);}out.push(merged);i++;
@@ -4781,7 +4785,7 @@ Volver al sonido 1 = 6"></textarea>
   manualDialog.innerHTML=`<h2>Añadir letra y acordes</h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra. Los acordes los aportas tú.</p>
   <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label><label>BPM (opcional)<input id="ms-bpm" inputmode="numeric" placeholder="80"></label><label>Duración mm:ss (opcional; sirve para estimar los tiempos de sección)<input id="ms-dur" placeholder="4:30"></label>
   <label>Letra con acordes, si los tienes<textarea id="ms-source" rows="7" placeholder="[Estrofa]\n[Am]Tu letra...\n\n[Estribillo]\n[C]Tu letra..."></textarea></label>
-  <label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button><p id="ms-status" role="status" aria-live="polite"></p>
+  <label><input type="checkbox" id="ms-single"> Una sola sección (no separar por párrafos; útil si la letra no trae Estrofa/Estribillo)</label><label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button><p id="ms-status" role="status" aria-live="polite"></p>
   <div id="ms-blocks"></div><h3 id="ms-preview-title" hidden>Vista previa</h3><div class="preview-box" id="ms-preview" hidden></div>
   <div id="ms-chords" hidden><label>Acorde<select id="ms-root"></select><select id="ms-quality"></select></label><button type="button" id="ms-insert">Insertar acorde donde está el cursor</button><p>Selecciona primero una posición en la letra de una parte. También puedes escribir [Am], [G7] o [D/F#].</p></div>
   <button type="button" id="ms-add">Añadir parte vacía</button> <button type="button" id="ms-review">Revisar y guardar en el editor</button> <button type="button" id="ms-close">Cerrar</button>`;
@@ -4811,16 +4815,20 @@ Volver al sonido 1 = 6"></textarea>
   const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='btn btn-accent';manualButton.textContent='＋ Importar letra y acordes';document.getElementById('btn-new-song').after(manualButton);
   manualButton.onclick=()=>(manualDialog.hidden=false);ms('close').onclick=()=>(manualDialog.hidden=true);
   let splitArmed=false;
-  let aboveTouched=false;ms('above').onchange=()=>{aboveTouched=true;};
+  let aboveTouched=false,singleTouched=false;ms('above').onchange=()=>{aboveTouched=true;};ms('single').onchange=()=>{singleTouched=true;};
   ms('source').addEventListener('input',()=>{if(!aboveTouched)ms('above').checked=hasAboveChords(ms('source').value);});
   ms('split').onclick=()=>{
     if(manualBlocks.length&&!splitArmed){splitArmed=true;ms('status').textContent='Pulsa otra vez Organizar partes para sustituir el borrador por el texto inicial.';return;}
-    splitArmed=false;manualBlocks=splitManualSong(ms('source').value);
+    splitArmed=false;
+    const fixed=manualFixApostrophes(ms('source').value);const src=fixed.text;
+    let autoSingle=false;
+    if(!singleTouched){const probe=splitManualSong(src,false);autoSingle=probe.length>8&&probe.every(b=>/^Parte \d+$/.test(b.title));ms('single').checked=autoSingle;}
+    manualBlocks=splitManualSong(src,ms('single').checked);
     const auto=!aboveTouched&&manualBlocks.some(b=>hasAboveChords(b.body));if(auto)ms('above').checked=true;
     manualSnapped=0;let converted=false;
     if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
     renderManualBlocks();
-    ms('status').textContent=manualBlocks.length+' partes.'+(converted?' Acordes convertidos'+(manualSnapped?' ('+manualSnapped+' ajustados al inicio de palabra)':'')+'.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+(autoSingle?' Sin secciones marcadas: la he dejado como una sola.':'')+(converted?' Acordes convertidos'+(manualSnapped?' ('+manualSnapped+' ajustados al inicio de palabra)':'')+'.':'')+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
   };
   ms('add').onclick=()=>{manualBlocks.push({title:'Parte '+(manualBlocks.length+1),body:''});renderManualBlocks();};
   ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;refreshManualPreview();area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
