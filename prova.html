@@ -4782,12 +4782,50 @@ Volver al sonido 1 = 6"></textarea>
       }else out.push(ts.map(m=>'['+m[0]+']').join(' '));
     }return out.join('\n');
   }
+  const manualStop=new Set(("a an the and or but of to in on at for with from by as is are was were be been it its i you he she we they me my your our their this that these those not no so if then than do does did have has had will would can could just up out about into over how what when who all get got "+"el la los las un una unos unas y o pero de del al en con por para como es son era ser no si se te tu mi su lo le les que yo me nos "+"els les i amb per com és són jo tu ell ella nosaltres vosaltres elles aquest aquesta").split(' '));
+  function manualSuggest(text){
+    const units=[];let cur=[];
+    manualNormalize(text).split('\n').forEach(l=>{if(!l.trim()||/^##\s/.test(l.trim())){if(cur.length)units.push(cur);cur=[];}else cur.push(l.replace(/\s+$/,''));});
+    if(cur.length)units.push(cur);
+    const info=units.map(u=>{
+      const lyric=u.join(' ').replace(/\[[^\]]+\]/g,'').toLowerCase().replace(/[^\p{L}\p{N}'\s]/gu,' ').replace(/\s+/g,' ').trim();
+      return {lines:u,lyric,words:lyric?lyric.split(' '):[],label:'',why:''};
+    });
+    const n=info.length;
+    if(n<2)return {blocks:[{title:'Letra',body:units.map(u=>u.join('\n')).join('\n')}],note:'No hay párrafos separados por líneas en blanco: no puedo proponer secciones.'};
+    // frase clave: el bigrama de palabras con contenido que aparece en más bloques distintos
+    const counts=new Map();
+    info.forEach(b=>{const seen=new Set();for(let i=0;i+1<b.words.length;i++){const a=b.words[i],c=b.words[i+1];if(manualStop.has(a)||manualStop.has(c)||a.length<3||c.length<3)continue;seen.add(a+' '+c);}seen.forEach(k=>counts.set(k,(counts.get(k)||0)+1));});
+    let key='',keyCount=0;counts.forEach((v,k)=>{if(v>keyCount){key=k;keyCount=v;}});
+    const useKey=keyCount>=3&&keyCount/n<=0.7;
+    const rep=new Map();info.forEach(b=>{if(b.words.length>=4)rep.set(b.lyric,(rep.get(b.lyric)||0)+1);});
+    let method;
+    info.forEach((b,i)=>{
+      if(!b.lyric){b.label=i===0?'Intro':(i===n-1?'Final':'Instrumental');return;}
+      const hasKey=useKey&&(' '+b.lyric+' ').includes(' '+key+' ');
+      const repeated=(rep.get(b.lyric)||0)>=2;
+      if(hasKey||(!useKey&&repeated))b.label='Estribillo';
+      else if(repeated)b.label='Pre-estribillo';
+      else b.label='Estrofa';
+    });
+    method=useKey?'Estribillo detectado por la frase «'+key+'» (aparece en '+keyCount+' de '+n+' bloques).':(info.some(b=>b.label==='Estribillo')?'Estribillo detectado por texto repetido.':'No he encontrado ninguna frase ni texto repetido: todo es Estrofa.');
+    const sizes=info.map(b=>b.lines.length).sort((a,b)=>a-b);const median=sizes[Math.floor(n/2)];
+    const merge=median<=2;
+    const blocks=[];let verse=0,merged=0;
+    info.forEach(b=>{
+      const last=blocks[blocks.length-1];
+      if(merge&&last&&last.label===b.label&&b.label!=='Instrumental'){last.lines.push(...b.lines);merged++;return;}
+      blocks.push({label:b.label,lines:[...b.lines]});
+    });
+    const out=blocks.map(b=>({title:b.label==='Estrofa'?'Estrofa '+(++verse):b.label,body:b.lines.join('\n')}));
+    return {blocks:out,note:method+(merged?' He unido '+merged+' bloques cortos del mismo tipo.':'')+' Es una propuesta: revisa los nombres.'};
+  }
   function manualContent(blocks){return blocks.map(b=>'## '+b.title.replace(/[\r\n]/g,' ')+'\n'+b.body).join('\n\n');}
   const manualDialog=document.createElement('div');manualDialog.hidden=true;manualDialog.setAttribute('role','dialog');manualDialog.setAttribute('aria-modal','true');manualDialog.setAttribute('aria-label','Importar lletra i acords');manualDialog.id='manual-song-dialog';
   manualDialog.innerHTML=`<h2>Añadir letra y acordes</h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra. Los acordes los aportas tú.</p>
   <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label><label>BPM (opcional)<input id="ms-bpm" inputmode="numeric" placeholder="80"></label><label>Duración mm:ss (opcional; sirve para estimar los tiempos de sección)<input id="ms-dur" placeholder="4:30"></label>
   <label>Letra con acordes, si los tienes<textarea id="ms-source" rows="7" placeholder="[Estrofa]\n[Am]Tu letra...\n\n[Estribillo]\n[C]Tu letra..."></textarea></label>
-  <label><input type="checkbox" id="ms-single"> Una sola sección (no separar por párrafos; útil si la letra no trae Estrofa/Estribillo)</label><label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button><p id="ms-status" role="status" aria-live="polite"></p>
+  <label><input type="checkbox" id="ms-single"> Una sola sección (no separar por párrafos; útil si la letra no trae Estrofa/Estribillo)</label><label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button> <button type="button" id="ms-suggest">Proponer Intro / Estrofa / Estribillo</button><p id="ms-status" role="status" aria-live="polite"></p>
   <div id="ms-blocks"></div><h3 id="ms-preview-title" hidden>Vista previa</h3><div class="preview-box" id="ms-preview" hidden></div>
   <div id="ms-chords" hidden><label>Acorde<select id="ms-root"></select><select id="ms-quality"></select></label><button type="button" id="ms-insert">Insertar acorde donde está el cursor</button><p>Selecciona primero una posición en la letra de una parte. También puedes escribir [Am], [G7] o [D/F#].</p></div>
   <button type="button" id="ms-add">Añadir parte vacía</button> <button type="button" id="ms-review">Revisar y guardar en el editor</button> <button type="button" id="ms-close">Cerrar</button>`;
@@ -4830,7 +4868,17 @@ Volver al sonido 1 = 6"></textarea>
     manualSnapped=0;manualChordLines=0;let converted=false;
     if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
     renderManualBlocks();
-    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+(autoSingle?' Sin secciones marcadas: la he dejado como una sola.':'')+(converted?(manualChordLines?' Acordes convertidos ('+manualChordLines+' líneas de acordes'+(manualSnapped?', '+manualSnapped+' ajustados al inicio de palabra':'')+').':' ATENCIÓN: no he reconocido ninguna línea de acordes.'+manualDiag(src)):(hasAboveChords(src)?' ATENCIÓN: hay líneas que parecen acordes, pero la casilla está desmarcada.':''))+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+(autoSingle?' Sin secciones marcadas: la he dejado como una sola. Pulsa «Proponer Intro / Estrofa / Estribillo» si quieres que las sugiera.':'')+(converted?(manualChordLines?' Acordes convertidos ('+manualChordLines+' líneas de acordes'+(manualSnapped?', '+manualSnapped+' ajustados al inicio de palabra':'')+').':' ATENCIÓN: no he reconocido ninguna línea de acordes.'+manualDiag(src)):(hasAboveChords(src)?' ATENCIÓN: hay líneas que parecen acordes, pero la casilla está desmarcada.':''))+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+  };
+  let suggestArmed=false;
+  ms('suggest').onclick=()=>{
+    if(!manualBlocks.length){ms('status').textContent='Primero pulsa Organizar partes.';return;}
+    const custom=manualBlocks.some(b=>!/^(Parte \d+|Letra)$/i.test(b.title.trim()));
+    if(custom&&!suggestArmed){suggestArmed=true;ms('status').textContent='Ya hay partes con nombre propio. Pulsa otra vez Proponer para sustituirlas por la propuesta automática.';return;}
+    suggestArmed=false;
+    const r=manualSuggest(manualBlocks.map(b=>b.body).join('\n\n'));
+    manualBlocks=r.blocks;renderManualBlocks();
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte. ':' partes. ')+r.note;
   };
   ms('add').onclick=()=>{manualBlocks.push({title:'Parte '+(manualBlocks.length+1),body:''});renderManualBlocks();};
   ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;refreshManualPreview();area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
