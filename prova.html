@@ -4729,10 +4729,12 @@ Volver al sonido 1 = 6"></textarea>
   const manualNameRe=new RegExp('^('+manualNames+')(?:\\s+(\\d+))?\\s*(:)?\\s*(.*)$','i');
   const manualCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
   const manualTokens=line=>Array.from(line.matchAll(/\S+/g));
+  const manualNormalize=t=>String(t).replace(/\r\n?/g,'\n').replace(/[\u2028\u2029]/g,'\n').replace(/\p{Cf}/gu,'').replace(/\p{Zs}/gu,' ');
   const manualClean=line=>line.replace(/[()]/g,' ');
   const manualIsChordLine=line=>{const t=manualTokens(manualClean(line));return t.length>0&&t.every(m=>manualChordRe.test(m[0]));};
-  function hasAboveChords(text){return String(text).split(/\r?\n/).some(l=>!l.includes('[')&&manualIsChordLine(l));}
-  let manualSnapped=0;
+  function hasAboveChords(text){return manualNormalize(text).split('\n').some(l=>!l.includes('[')&&manualIsChordLine(l));}
+  let manualSnapped=0,manualChordLines=0;
+  function manualDiag(text){const c=manualNormalize(text).split('\n').find(l=>{const t=l.trim();return t.length>0&&t.length<=10&&/^[A-Ga-g]/.test(t)&&!manualIsChordLine(l)&&!/\s[a-z]/i.test(t);});return c?' Línea que parecía acorde y no se ha reconocido: "'+c.trim()+'" (códigos: '+Array.from(c.trim()).map(ch=>'U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')+').':'';}
   function manualFixApostrophes(text){let n=0;const out=String(text).replace(/(\p{L})\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";}).replace(/(^|[\s"(])\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";});return {text:out,count:n};}
   function manualSnap(line,at){
     at=Math.min(Math.max(at,0),line.length);
@@ -4749,7 +4751,7 @@ Volver al sonido 1 = 6"></textarea>
     return to;
   }
   function splitManualSong(text,single){
-    const raw=String(text).replace(/\r\n?/g,'\n').split('\n');
+    const raw=manualNormalize(text).split('\n');
     const lines=[];
     raw.forEach((l,i)=>{
       const t=l.trim();const m=(t.startsWith('[')||t.startsWith('##'))?null:t.match(manualNameRe);
@@ -4770,10 +4772,10 @@ Volver al sonido 1 = 6"></textarea>
     flush();if(single&&!labeled&&blocks.length===1)blocks[0].title='Letra';return blocks;
   }
   function convertAboveChords(text){
-    const lines=text.replace(/\t/g,'    ').split('\n');const out=[];
+    const lines=manualNormalize(text).replace(/\t/g,'    ').split('\n');const out=[];
     for(let i=0;i<lines.length;i++){
       const line=lines[i];if(line.includes('[')||!manualIsChordLine(line)){out.push(line);continue;}
-      const ts=manualTokens(manualClean(line));const next=lines[i+1];
+      const ts=manualTokens(manualClean(line));manualChordLines++;const next=lines[i+1];
       if(next!==undefined&&next.trim()&&!manualIsChordLine(next)&&!next.includes('[')){
         const pos=ts.map(t=>manualSnap(next,Math.min(t.index,next.length)));
         let merged=next;for(let j=ts.length-1;j>=0;j--){merged=merged.slice(0,pos[j])+'['+ts[j][0]+']'+merged.slice(pos[j]);}out.push(merged);i++;
@@ -4825,10 +4827,10 @@ Volver al sonido 1 = 6"></textarea>
     if(!singleTouched){const probe=splitManualSong(src,false);autoSingle=probe.length>8&&probe.every(b=>/^Parte \d+$/.test(b.title));ms('single').checked=autoSingle;}
     manualBlocks=splitManualSong(src,ms('single').checked);
     const auto=!aboveTouched&&manualBlocks.some(b=>hasAboveChords(b.body));if(auto)ms('above').checked=true;
-    manualSnapped=0;let converted=false;
+    manualSnapped=0;manualChordLines=0;let converted=false;
     if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
     renderManualBlocks();
-    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+(autoSingle?' Sin secciones marcadas: la he dejado como una sola.':'')+(converted?' Acordes convertidos'+(manualSnapped?' ('+manualSnapped+' ajustados al inicio de palabra)':'')+'.':'')+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+(autoSingle?' Sin secciones marcadas: la he dejado como una sola.':'')+(converted?(manualChordLines?' Acordes convertidos ('+manualChordLines+' líneas de acordes'+(manualSnapped?', '+manualSnapped+' ajustados al inicio de palabra':'')+').':' ATENCIÓN: no he reconocido ninguna línea de acordes.'+manualDiag(src)):(hasAboveChords(src)?' ATENCIÓN: hay líneas que parecen acordes, pero la casilla está desmarcada.':''))+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
   };
   ms('add').onclick=()=>{manualBlocks.push({title:'Parte '+(manualBlocks.length+1),body:''});renderManualBlocks();};
   ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;refreshManualPreview();area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
