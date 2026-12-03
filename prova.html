@@ -3394,7 +3394,27 @@ Volver al sonido 1 = 6"></textarea>
     stageEl.classList.toggle('practice-mode', practiceMode);
     stageEl.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    enterFullscreen();
     renderStageSong();
+  }
+
+  // Pantalla completa al abrir el escenario (solo funciona desde un toque del usuario).
+  // iPad Safari usa la versión con prefijo webkit; en iPhone no existe y se ignora.
+  function enterFullscreen(){
+    try{
+      const d = document, el = d.documentElement;
+      if(d.fullscreenElement || d.webkitFullscreenElement) return;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if(req){ const r = req.call(el); if(r && r.catch) r.catch(()=>{}); }
+    }catch(e){}
+  }
+  function exitFullscreen(){
+    try{
+      const d = document;
+      if(!(d.fullscreenElement || d.webkitFullscreenElement)) return;
+      const ex = d.exitFullscreen || d.webkitExitFullscreen;
+      if(ex){ const r = ex.call(d); if(r && r.catch) r.catch(()=>{}); }
+    }catch(e){}
   }
 
   // Abre el escenario en la primera canción del repertorio (lo que antes
@@ -3411,6 +3431,7 @@ Volver al sonido 1 = 6"></textarea>
   }
 
   function closeStage(){
+    exitFullscreen();
     stopAutoscroll();
     stopMetronome();
     releaseWakeLock();
