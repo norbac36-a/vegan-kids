@@ -254,6 +254,36 @@
   .transpose-row .box button:hover{background:var(--panel);}
   .transpose-row .value{min-width:52px;text-align:center;color:var(--text);font-weight:700;font-size:12px;}
 
+
+  /* ---- v9: cabecera estilo Stativ: título grande a la izquierda con artista+chips debajo;
+     a la derecha iconos y, debajo, transposición + contador + flechas (más grandes) ---- */
+  #stage-header{padding:8px 16px 8px;}
+  #stage-header .top-row{align-items:center;gap:16px;}
+  .title-block{min-width:0;flex:1 1 auto;}
+  #stage-title{font-size:34px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .stage-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;}
+  #stage-artist{font-size:15px;opacity:0.9;}
+  .stage-tags{margin-top:0;gap:6px;}
+  .stage-tag{font-size:13px;padding:3px 11px;}
+  .right-block{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;}
+  .icon-row{gap:8px;}
+  .icon-btn{width:36px;height:36px;font-size:16px;}
+  .ctrl-row{display:flex;align-items:center;gap:14px;}
+  .transpose-row>span{display:none;}
+  .transpose-row .box{padding:2px 4px;gap:6px;}
+  .transpose-row .box button{font-size:20px;width:30px;height:30px;}
+  .transpose-row .value{font-size:15px;min-width:64px;}
+  .nav-row{gap:4px;}
+  .nav-row button{font-size:42px;min-width:56px;min-height:44px;padding:0 10px;}
+  .nav-row .counter{font-size:26px;min-width:84px;}
+
+  @media (max-width:760px){
+    #stage-header .top-row{flex-wrap:wrap;}
+    .right-block{align-items:stretch;width:100%;}
+    .icon-row{justify-content:flex-end;}
+    .ctrl-row{justify-content:space-between;}
+    #stage-title{font-size:26px;white-space:normal;}
+  }
   .live-trigger-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
   .live-trigger-row.hidden{display:none;}
   .live-trigger-btn{background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.16);color:#f2f2f2;font-size:12px;font-weight:700;
@@ -953,39 +983,43 @@ Volver al sonido 1 = 6"></textarea>
 <div id="stage" class="hidden">
   <div id="stage-header">
     <div class="top-row">
-      <div>
+      <div class="title-block">
         <h2 id="stage-title">—</h2>
-        <p id="stage-artist">—</p>
-        <div class="stage-tags">
-          <span class="stage-tag" id="tag-key">—</span>
-          <span class="stage-tag" id="tag-bpm">— bpm</span>
-          <span class="stage-tag" id="tag-duration">—</span>
-          <span class="stage-tag" id="tag-cs" title="Diagnóstico temporal: qué chainSelectors tiene esta canción ahora mismo">CS: —</span>
+        <div class="stage-info">
+          <p id="stage-artist">—</p>
+          <div class="stage-tags">
+            <span class="stage-tag" id="tag-key">—</span>
+            <span class="stage-tag" id="tag-bpm">— bpm</span>
+            <span class="stage-tag" id="tag-duration">—</span>
+            <span class="stage-tag" id="tag-cs" title="Diagnóstico temporal: qué chainSelectors tiene esta canción ahora mismo">CS: —</span>
+          </div>
         </div>
       </div>
-      <div class="icon-row">
-        <button class="icon-btn" id="btn-chords-only" title="Mostrar solo acordes (sin letra)">🎸</button>
-        <button class="icon-btn" id="btn-edit-current" title="Editar">✎</button>
-        <button class="icon-btn" id="btn-chord-photo" title="Foto de acordes">📷</button>
-        <button class="icon-btn" id="btn-lock" title="Mantener pantalla encendida">🔓</button>
-        <button class="icon-btn" id="btn-close-stage" title="Cerrar">✕</button>
+      <div class="right-block">
+        <div class="icon-row">
+          <button class="icon-btn" id="btn-chords-only" title="Mostrar solo acordes (sin letra)">🎸</button>
+          <button class="icon-btn" id="btn-edit-current" title="Editar">✎</button>
+          <button class="icon-btn" id="btn-chord-photo" title="Foto de acordes">📷</button>
+          <button class="icon-btn" id="btn-lock" title="Mantener pantalla encendida">🔓</button>
+          <button class="icon-btn" id="btn-close-stage" title="Cerrar">✕</button>
+        </div>
+        <div class="ctrl-row">
+          <div class="transpose-row">
+            <span>TRANSPOSAR</span>
+            <div class="box">
+              <button id="btn-transpose-down">−</button>
+              <span class="value" id="transpose-value">0 · —</span>
+              <button id="btn-transpose-up">+</button>
+            </div>
+          </div>
+          <div class="nav-row">
+            <button id="btn-prev-song">‹</button>
+            <span class="counter" id="stage-counter">1 / 1</span>
+            <button id="btn-next-song">›</button>
+          </div>
+        </div>
       </div>
       <input type="file" id="chord-photo-input" accept="image/*" class="hidden">
-    </div>
-
-    <div class="nav-row">
-      <button id="btn-prev-song">‹</button>
-      <span class="counter" id="stage-counter">1 / 1</span>
-      <button id="btn-next-song">›</button>
-    </div>
-
-    <div class="transpose-row">
-      <span>TRANSPOSAR</span>
-      <div class="box">
-        <button id="btn-transpose-down">−</button>
-        <span class="value" id="transpose-value">0 · —</span>
-        <button id="btn-transpose-up">+</button>
-      </div>
     </div>
 
     <div class="live-trigger-row hidden" id="live-trigger-row"></div>
