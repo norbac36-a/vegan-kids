@@ -735,29 +735,16 @@
       </span>
     </div>
 
-    <div class="field" id="f-hammond-preset-field">
-      <label for="f-hammond-preset">Hammond (preset automático, opcional)</label>
-      <select id="f-hammond-preset">
-        <option value="">— (no tocar, dejar como estaba)</option>
-        <option value="1">Preset 1 (All the Drawbars)</option>
-        <option value="2">Preset 2 (Church Organ)</option>
-      </select>
-      <span class="help-text">
-        Qué preset del Hammond B-3X usar al cargar esta canción. Si lo dejas en
-        "no tocar", se queda el que estuviera sonando en la canción anterior.
-      </span>
-    </div>
-
     <div class="field" id="f-hammond-keyboard-field">
-      <label for="f-hammond-keyboard">Hammond (teclado, opcional)</label>
+      <label for="f-hammond-keyboard">Hammond / FSVR (teclado, opcional)</label>
       <select id="f-hammond-keyboard">
         <option value="">— (no tocar, dejar como estaba)</option>
         <option value="ozonic">Ozonic</option>
         <option value="keylab">Arturia KeyLab</option>
       </select>
       <span class="help-text">
-        Qué teclado controla el Hammond en esta canción. Si lo dejas en "no tocar",
-        se queda el teclado de la canción anterior.
+        Qué teclado controla la pista del Hammond / FSVR en esta canción. Si lo dejas
+        en "no tocar", se queda el teclado de la canción anterior.
       </span>
     </div>
 
@@ -775,6 +762,19 @@
       <span class="help-text">
         Qué cadena del rack del Prophet V3 se activa al cargar esta canción.
         Si lo dejas en "no tocar", se queda la de la canción anterior.
+      </span>
+    </div>
+
+    <div class="field" id="f-prophet-keyboard-field">
+      <label for="f-prophet-keyboard">Prophet (teclado, opcional)</label>
+      <select id="f-prophet-keyboard">
+        <option value="">— (no tocar, dejar como estaba)</option>
+        <option value="ozonic">Ozonic</option>
+        <option value="keylab">Arturia KeyLab</option>
+      </select>
+      <span class="help-text">
+        Qué teclado controla la pista del Prophet en esta canción. Si lo dejas en
+        "no tocar", se queda el teclado de la canción anterior.
       </span>
     </div>
 
@@ -1943,9 +1943,9 @@ Volver al sonido 1 = 6"></textarea>
   const btnInsertSection = document.getElementById('btn-insert-section');
   const fAbletonPitch = document.getElementById('f-ableton-pitch');
   const fPianoModel = document.getElementById('f-piano-model');
-  const fHammondPreset = document.getElementById('f-hammond-preset');
   const fHammondKeyboard = document.getElementById('f-hammond-keyboard');
   const fProphetPreset = document.getElementById('f-prophet-preset');
+  const fProphetKeyboard = document.getElementById('f-prophet-keyboard');
   const fFsvrPreset = document.getElementById('f-fsvr-preset');
   const fExtraScenes = document.getElementById('f-extra-scenes');
   const fLiveTriggers = document.getElementById('f-live-triggers');
@@ -2012,8 +2012,8 @@ Volver al sonido 1 = 6"></textarea>
     fContent.value = song ? song.content || '' : DEFAULT_CONTENT;
     fAbletonPitch.value = (song && song.abletonPitchOffset) ? song.abletonPitchOffset : 0;
     fPianoModel.value = (song && song.pianoModel !== undefined && song.pianoModel !== null) ? String(song.pianoModel) : '';
-    fHammondPreset.value = (song && song.hammondPreset !== undefined && song.hammondPreset !== null) ? String(song.hammondPreset) : '';
     fHammondKeyboard.value = (song && typeof song.hammondKeyboard === 'string') ? song.hammondKeyboard : '';
+    fProphetKeyboard.value = (song && typeof song.prophetKeyboard === 'string') ? song.prophetKeyboard : '';
     fProphetPreset.value = (song && song.prophetPreset !== undefined && song.prophetPreset !== null) ? String(song.prophetPreset) : '';
     fFsvrPreset.value = (song && song.fsvrPreset !== undefined && song.fsvrPreset !== null) ? String(song.fsvrPreset) : '';
     fExtraScenes.value = (song && Array.isArray(song.extraLoadScenes))
@@ -2616,8 +2616,9 @@ Volver al sonido 1 = 6"></textarea>
       content: fContent.value,
       abletonPitchOffset: parseInt(fAbletonPitch.value, 10) || 0,
       pianoModel: fPianoModel.value === '' ? null : parseInt(fPianoModel.value, 10),
-      hammondPreset: fHammondPreset.value === '' ? null : parseInt(fHammondPreset.value, 10),
+      hammondPreset: null,
       hammondKeyboard: fHammondKeyboard.value === '' ? null : fHammondKeyboard.value,
+      prophetKeyboard: fProphetKeyboard.value === '' ? null : fProphetKeyboard.value,
       prophetPreset: fProphetPreset.value === '' ? null : parseInt(fProphetPreset.value, 10),
       fsvrPreset: fFsvrPreset.value === '' ? null : parseInt(fFsvrPreset.value, 10),
       extraLoadScenes: parseExtraScenes(fExtraScenes.value),
@@ -2733,7 +2734,7 @@ Volver al sonido 1 = 6"></textarea>
   // añaden pistas nuevas al principio de la sesión de Ableton (como las 3
   // de los samplers), no hay que ir canción por canción corrigiendo a mano
   // los números guardados de cada una.
-  function notifyAbleton(sceneIndex, transpose, chainSelectors, activeTracks, preparedTracks, pianoModel, hammondPreset, hammondKeyboard, prophetPreset, fsvrPreset){
+  function notifyAbleton(sceneIndex, transpose, chainSelectors, activeTracks, preparedTracks, pianoModel, hammondPreset, hammondKeyboard, prophetPreset, fsvrPreset, prophetKeyboard){
     if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/song-change';
@@ -2754,8 +2755,8 @@ Volver al sonido 1 = 6"></textarea>
     // Hammond (song.hammondPreset = 1 o 2, song.hammondKeyboard = "ozonic" o
     // "keylab"): igual que el piano, solo se mandan si la canción tiene un
     // valor explícito; con null/vacío no se manda nada ("no tocar").
-    if(hammondPreset !== undefined && hammondPreset !== null) body.hammondPreset = hammondPreset;
     if(typeof hammondKeyboard === 'string' && hammondKeyboard) body.hammondKeyboard = hammondKeyboard;
+    if(typeof prophetKeyboard === 'string' && prophetKeyboard) body.prophetKeyboard = prophetKeyboard;
     if(prophetPreset !== undefined && prophetPreset !== null) body.prophetPreset = prophetPreset;
     if(fsvrPreset !== undefined && fsvrPreset !== null) body.fsvrPreset = fsvrPreset;
     fetch(url, {
@@ -3443,7 +3444,7 @@ Volver al sonido 1 = 6"></textarea>
     // Aviso opcional al ayudante de Ableton (si está configurado): esta
     // canción y este transporte. No hace nada si no hay URL guardada, y si
     // falla no afecta al resto de la app (ver notifyAbleton).
-    notifyAbleton(currentIndex, abletonPitchFor(song), song.chainSelectors, song.activeTracks, song.preparedTracks, song.pianoModel, song.hammondPreset, song.hammondKeyboard, song.prophetPreset, song.fsvrPreset);
+    notifyAbleton(currentIndex, abletonPitchFor(song), song.chainSelectors, song.activeTracks, song.preparedTracks, song.pianoModel, null, song.hammondKeyboard, song.prophetPreset, song.fsvrPreset, song.prophetKeyboard);
     // Algunas canciones necesitan encender DOS sonidos a la vez porque esas
     // pistas no comparten fila de escena en Ableton (song.extraLoadScenes).
     // Se disparan igual que un botón de "cambio de sonido en directo", pero
