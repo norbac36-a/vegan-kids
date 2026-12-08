@@ -894,7 +894,9 @@
     <div class="field" id="f-live-field">
       <label for="f-live-triggers">Cambios de sonido en directo (opcional)</label>
       <textarea id="f-live-triggers" rows="2" placeholder="Sonido 2 = 14
-Volver al sonido 1 = 6"></textarea>
+Volver al sonido 1 = 6
+Piano = +2 -20
+Sintes = -2 +20"></textarea>
       <span class="help-text">
         Solo para canciones que usan más de un sonido durante la propia canción (como
         "Video Kill"). Una línea por botón: el texto que quieres ver, un signo =, y el
@@ -902,6 +904,10 @@ Volver al sonido 1 = 6"></textarea>
         número no es una canción de la lista). Aparecen como botones en el escenario
         para que los dispares tú en el momento justo; no cambian de canción ni tocan la
         letra en pantalla. Déjalo vacío si esta canción usa un solo sonido.
+        <br><b>Cambiar de pistas en directo (mutear unas y activar otras):</b> en vez de una escena
+        escribe +número para activar una pista y -número para mutearla, p.ej.
+        «Piano = +2 -20» y «Sintes = -2 +20». Las que vayan con + deben estar en «Pistas
+        activas» o «Pistas preparadas» (así quedan armadas y solo en silencio).
       </span>
     </div>
     </div><!-- /panel ableton -->
@@ -2166,7 +2172,13 @@ Volver al sonido 1 = 6"></textarea>
       ? song.extraLoadScenes.join('\n')
       : '';
     fLiveTriggers.value = (song && Array.isArray(song.liveTriggers))
-      ? song.liveTriggers.map(t => `${t.label} = ${t.scene}`).join('\n')
+      ? song.liveTriggers.map(t => {
+          const parts = [];
+          if(t.scene !== null && t.scene !== undefined) parts.push(t.scene);
+          (t.unmute || []).forEach(n => parts.push('+' + n));
+          (t.mute || []).forEach(n => parts.push('-' + n));
+          return `${t.label} = ${parts.join(' ')}`;
+        }).join('\n')
       : '';
     fChainSelectors.value = (song && Array.isArray(song.chainSelectors))
       ? song.chainSelectors.map(c => `${c.track} = ${c.value}`).join('\n')
@@ -2642,14 +2654,25 @@ Volver al sonido 1 = 6"></textarea>
   // Se ignoran silenciosamente las líneas que no tengan ese formato, para no
   // bloquear el guardado por un error de tecleo — el botón simplemente no
   // aparecerá si una línea no se puede leer.
+  // Lo de la derecha del = admite, separado por espacios o comas:
+  //   un número solo  -> escena de Ableton a disparar (como siempre)
+  //   +N              -> activar (quitar el mute de) la pista N
+  //   -N              -> mutear la pista N
+  // Ejemplo: "Piano = +2 -20". Se puede combinar con una escena: "Piano = 14 +2 -20".
   function parseLiveTriggers(text){
     return (text || '').split('\n').map(line => line.trim()).filter(Boolean).map(line => {
       const idx = line.lastIndexOf('=');
       if(idx === -1) return null;
       const label = line.slice(0, idx).trim();
-      const scene = parseInt(line.slice(idx + 1).trim(), 10);
-      if(!label || Number.isNaN(scene)) return null;
-      return { label, scene };
+      if(!label) return null;
+      let scene = null; const mute = [], unmute = [];
+      line.slice(idx + 1).split(/[\s,;]+/).filter(Boolean).forEach(tok => {
+        if(/^\+\d+$/.test(tok)) unmute.push(parseInt(tok.slice(1), 10));
+        else if(/^-\d+$/.test(tok)) mute.push(parseInt(tok.slice(1), 10));
+        else if(/^\d+$/.test(tok) && scene === null) scene = parseInt(tok, 10);
+      });
+      if(scene === null && !mute.length && !unmute.length) return null;
+      return { label, scene, mute, unmute };
     }).filter(Boolean);
   }
 
@@ -2934,6 +2957,25 @@ Volver al sonido 1 = 6"></textarea>
       .finally(() => { if(timer) clearTimeout(timer); });
   }
 
+  // Botones en directo que mutean/activan pistas (p.ej. "Piano = +2 -20"):
+  // los números son los de Ableton (desde 1) y llevan el mismo "Desfase de
+  // pista" que Pistas activas/preparadas.
+  function notifyMidTracks(mute, unmute){
+    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
+    if(!abletonConfig.url) return;
+    const off = abletonConfig.trackOffset || 0;
+    const url = abletonConfig.url.replace(/\/+$/, '') + '/mid-tracks';
+    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mute: (mute || []).map(n => n + off), unmute: (unmute || []).map(n => n + off) }),
+      signal: controller ? controller.signal : undefined,
+    }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
+      .finally(() => { if(timer) clearTimeout(timer); });
+  }
+
   const liveTriggerRow = document.getElementById('live-trigger-row');
   function renderLiveTriggers(song){
     const triggers = (song && Array.isArray(song.liveTriggers)) ? song.liveTriggers : [];
@@ -2948,7 +2990,8 @@ Volver al sonido 1 = 6"></textarea>
       btn.className = 'live-trigger-btn';
       btn.textContent = t.label;
       btn.addEventListener('click', () => {
-        notifyMidSceneChange(t.scene);
+        if(t.scene !== null && t.scene !== undefined) notifyMidSceneChange(t.scene);
+        if((t.mute && t.mute.length) || (t.unmute && t.unmute.length)) notifyMidTracks(t.mute, t.unmute);
         showToast(`Sonido: ${t.label}`);
       });
       liveTriggerRow.appendChild(btn);
