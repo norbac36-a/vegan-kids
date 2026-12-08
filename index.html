@@ -150,6 +150,10 @@
   .btn-chip{flex:0 0 auto;border:1px solid var(--border);background:var(--panel-2);color:var(--text-dim);
     border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;white-space:nowrap;}
   .btn-chip.in-rep{background:var(--accent);border-color:var(--accent);color:var(--accent-text);}
+  .status-chip{flex:0 0 auto;max-width:170px;border:1px solid var(--border);background:var(--panel-2);color:var(--text-dim);
+    border-radius:999px;padding:6px 10px;font-size:12px;font-weight:600;}
+  .status-chip.st-repertoire{background:var(--accent);border-color:var(--accent);color:var(--accent-text);}
+  .status-chip.st-shelved{opacity:.75;}
   .btn-star.in-rep{color:var(--accent);}
 
   @media (min-width:640px){
@@ -910,6 +914,10 @@ Sintes = -2 +20"></textarea>
         activas» o «Pistas preparadas» (así quedan armadas y solo en silencio).
         <br><b>Metrónomo de Ableton:</b> añade +metro (encender) o -metro (apagar) a una línea,
         p.ej. «Sampler = 5 +metro» o «Fin = -metro».
+        <br><b>Disparar un clip concreto:</b> pista:escena, con los números tal como los ves en Ableton
+        (el primero es el 1), p.ej. «Base = 7:3». <b>Parar una pista:</b> stop + número, p.ej.
+        «Parar base = stop7». OJO: un número suelto (la escena de siempre) sigue contando desde 0
+        (el que ves en Ableton menos 1); en pista:escena NO.
       </span>
     </div>
     </div><!-- /panel ableton -->
@@ -1357,6 +1365,7 @@ Sintes = -2 +20"></textarea>
       } else {
         songs.length = 0;
         result.songs.forEach(s => songs.push(s));
+        migrateStatus(songs);
         safeStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
         renderList();
         if(!document.getElementById('stage').classList.contains('hidden')){
@@ -1413,7 +1422,23 @@ Sintes = -2 +20"></textarea>
     return 'song_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
   }
 
-  let songs = loadSongs();
+  // El "Estado" manda sobre Concierto/Reserva: "En repertorio" = va al concierto.
+  // Migración (una sola vez por canción, marca statusLinked): lo que ahora está
+  // en Concierto pasa a "En repertorio"; lo que está en reserva pasa a "En la
+  // recámara" salvo que ya tuviera otro estado que no sea de repertorio.
+  function migrateStatus(list){
+    list.forEach(s => {
+      if(!s || typeof s !== 'object' || s.statusLinked) return;
+      const inConcert = s.inRepertoire !== false;
+      if(inConcert) s.status = 'repertoire';
+      else if(!s.status || s.status === 'repertoire') s.status = 'shelved';
+      s.inRepertoire = inConcert;
+      s.statusLinked = true;
+    });
+    return list;
+  }
+
+  let songs = migrateStatus(loadSongs());
 
   const DEFAULT_CONTENT = "## Intro\n[E] [Bm7] [D9] [A] x4\n\n## Verse 1\n[E]Cause it's a [Bm7]bittersweet [D9]symphony[A], this life";
 
@@ -1794,6 +1819,7 @@ Sintes = -2 +20"></textarea>
   let activeListTab = 'db';
 
   function isInRepertoire(song){
+    if(song.status) return song.status === 'repertoire';
     return song.inRepertoire !== false;
   }
 
@@ -1855,9 +1881,11 @@ Sintes = -2 +20"></textarea>
       const row = document.createElement('div');
       row.className = 'song-row';
       const inRep = isInRepertoire(song);
+      const curStatus = song.status || (inRep ? 'repertoire' : 'shelved');
       const repToggleHtml = activeListTab === 'db'
-        ? `<button class="btn-chip${inRep ? ' in-rep' : ''}" data-act="toggle-rep"
-             title="${inRep ? 'Va al concierto. Toca para pasarlo a reserva' : 'En reserva. Toca para añadirlo al concierto'}">${inRep ? '★ Concierto' : '☆ Reserva'}</button>`
+        ? `<select class="status-chip st-${escapeHtml(curStatus)}" data-act="status" title="Estado del tema. «En repertorio» = va al concierto">${
+             STATUS_LIST.map(([v, l]) => `<option value="${v}"${v === curStatus ? ' selected' : ''}>${l}</option>`).join('')
+           }</select>`
         : `<button class="btn btn-icon btn-sm" data-act="remove-rep" title="Quitar del repertorio">⏏</button>`;
       row.innerHTML = `
         <button class="drag-handle${query ? ' disabled' : ''}" data-act="drag"
@@ -1886,6 +1914,11 @@ Sintes = -2 +20"></textarea>
       row.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); openEditor(idx); });
       const delBtn = row.querySelector('[data-act="delete"]');
       if(delBtn) delBtn.addEventListener('click', (e) => { e.stopPropagation(); deleteSong(idx); });
+      const statusSel = row.querySelector('[data-act="status"]');
+      if(statusSel){
+        statusSel.addEventListener('click', (e) => e.stopPropagation());
+        statusSel.addEventListener('change', (e) => { e.stopPropagation(); setSongStatus(idx, statusSel.value); });
+      }
       const toggleBtn = row.querySelector('[data-act="toggle-rep"]');
       if(toggleBtn) toggleBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleRepertoire(idx); });
       const removeBtn = row.querySelector('[data-act="remove-rep"]');
@@ -1945,7 +1978,19 @@ Sintes = -2 +20"></textarea>
 
   function toggleRepertoire(idx){
     const song = songs[idx];
-    song.inRepertoire = isInRepertoire(song) ? false : true;
+    setSongStatus(idx, isInRepertoire(song) ? 'shelved' : 'repertoire');
+  }
+
+  const STATUS_LIST = [
+    ['proposed', 'Propuesta'], ['studying', 'En estudio'], ['ready', 'A punto para ensayar'],
+    ['repertoire', 'En repertorio'], ['shelved', 'En la recámara']
+  ];
+  function setSongStatus(idx, st){
+    const song = songs[idx];
+    if(!song) return;
+    song.status = st;
+    song.inRepertoire = (st === 'repertoire');
+    song.statusLinked = true;
     saveSongs();
     renderList();
   }
@@ -2179,6 +2224,8 @@ Sintes = -2 +20"></textarea>
           if(t.scene !== null && t.scene !== undefined) parts.push(t.scene);
           (t.unmute || []).forEach(n => parts.push('+' + n));
           (t.mute || []).forEach(n => parts.push('-' + n));
+          (t.clips || []).forEach(c => parts.push(c.track + ':' + c.scene));
+          (t.stops || []).forEach(n => parts.push('stop' + n));
           if(t.metro === true) parts.push('+metro');
           if(t.metro === false) parts.push('-metro');
           return `${t.label} = ${parts.join(' ')}`;
@@ -2669,16 +2716,19 @@ Sintes = -2 +20"></textarea>
       if(idx === -1) return null;
       const label = line.slice(0, idx).trim();
       if(!label) return null;
-      let scene = null, metro = null; const mute = [], unmute = [];
+      let scene = null, metro = null; const mute = [], unmute = [], clips = [], stops = [];
       line.slice(idx + 1).split(/[\s,;]+/).filter(Boolean).forEach(tok => {
-        if(/^\+metr/i.test(tok)) metro = true;
+        let m;
+        if((m = tok.match(/^(\d+):(\d+)$/))) clips.push({ track: parseInt(m[1], 10), scene: parseInt(m[2], 10) });
+        else if((m = tok.match(/^stop:?(\d+)$/i))) stops.push(parseInt(m[1], 10));
+        else if(/^\+metr/i.test(tok)) metro = true;
         else if(/^-metr/i.test(tok)) metro = false;
         else if(/^\+\d+$/.test(tok)) unmute.push(parseInt(tok.slice(1), 10));
         else if(/^-\d+$/.test(tok)) mute.push(parseInt(tok.slice(1), 10));
         else if(/^\d+$/.test(tok) && scene === null) scene = parseInt(tok, 10);
       });
-      if(scene === null && !mute.length && !unmute.length && metro === null) return null;
-      return { label, scene, mute, unmute, metro };
+      if(scene === null && !mute.length && !unmute.length && metro === null && !clips.length && !stops.length) return null;
+      return { label, scene, mute, unmute, metro, clips, stops };
     }).filter(Boolean);
   }
 
@@ -2814,6 +2864,8 @@ Sintes = -2 +20"></textarea>
         return arr;
       })(),
     };
+    data.statusLinked = true;
+    if(fStatus.value) data.inRepertoire = (fStatus.value === 'repertoire');
     if(editingIndex !== null){
       songs[editingIndex] = Object.assign({}, songs[editingIndex], data);
     } else {
@@ -2966,7 +3018,7 @@ Sintes = -2 +20"></textarea>
   // Botones en directo que mutean/activan pistas (p.ej. "Piano = +2 -20"):
   // los números son los de Ableton (desde 1) y llevan el mismo "Desfase de
   // pista" que Pistas activas/preparadas.
-  function notifyMidTracks(mute, unmute, metro){
+  function notifyMidTracks(mute, unmute, metro, clips, stops){
     if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const off = abletonConfig.trackOffset || 0;
@@ -2978,7 +3030,9 @@ Sintes = -2 +20"></textarea>
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign(
         { mute: (mute || []).map(n => n + off), unmute: (unmute || []).map(n => n + off) },
-        (metro === true || metro === false) ? { metronome: metro } : {})),
+        (metro === true || metro === false) ? { metronome: metro } : {},
+        (clips && clips.length) ? { clips: clips.map(c => ({ track: c.track + off, scene: c.scene })) } : {},
+        (stops && stops.length) ? { stops: stops.map(n => n + off) } : {})),
       signal: controller ? controller.signal : undefined,
     }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
       .finally(() => { if(timer) clearTimeout(timer); });
@@ -2999,7 +3053,8 @@ Sintes = -2 +20"></textarea>
       btn.textContent = t.label;
       btn.addEventListener('click', () => {
         if(t.scene !== null && t.scene !== undefined) notifyMidSceneChange(t.scene);
-        if((t.mute && t.mute.length) || (t.unmute && t.unmute.length) || t.metro === true || t.metro === false) notifyMidTracks(t.mute, t.unmute, t.metro);
+        if((t.mute && t.mute.length) || (t.unmute && t.unmute.length) || t.metro === true || t.metro === false
+           || (t.clips && t.clips.length) || (t.stops && t.stops.length)) notifyMidTracks(t.mute, t.unmute, t.metro, t.clips, t.stops);
         showToast(`Sonido: ${t.label}`);
       });
       liveTriggerRow.appendChild(btn);
