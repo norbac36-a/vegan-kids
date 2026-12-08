@@ -3947,6 +3947,7 @@ Sintes = -2 +20"></textarea>
     if(stageEl.classList.contains('hidden')) return;
     if(!manualDialog.hidden || !editorOverlay.classList.contains('hidden')) return;
     const a = ev && ev.action;
+    pedalToast(a);
     if(a === 'next') document.getElementById('btn-next-song').click();
     else if(a === 'prev') document.getElementById('btn-prev-song').click();
     else if(a === 'scroll_down') pedalScrollBy(1);
@@ -3957,6 +3958,22 @@ Sintes = -2 +20"></textarea>
   // y el pedal "no se nota") y luego retoma desde la nueva posición, igual
   // que al arrastrar con el dedo. Animación propia con requestAnimationFrame
   // (scrollBy 'smooth' no es fiable en Safari/iPad).
+  // Aviso mínimo en pantalla al llegar una pulsación del pedal (sirve para
+  // ver si la orden llega aunque el scroll no se note).
+  let pedalToastEl = null, pedalToastTimer = null;
+  function pedalToast(a){
+    if(!pedalToastEl){
+      pedalToastEl = document.createElement('div');
+      pedalToastEl.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.75);color:#fff;font:600 16px system-ui;pointer-events:none;opacity:0;transition:opacity .15s';
+      document.body.appendChild(pedalToastEl);
+    }
+    const names = { next:'▶ següent', prev:'◀ anterior', scroll_down:'⬇ scroll', scroll_up:'⬆ scroll' };
+    const sc = Math.round(lyricsScroll.scrollHeight - lyricsScroll.clientHeight);
+    pedalToastEl.textContent = '🦶 ' + (names[a] || a) + (a && a.indexOf('scroll') === 0 ? ' (recorregut ' + sc + 'px)' : '');
+    pedalToastEl.style.opacity = '1';
+    clearTimeout(pedalToastTimer);
+    pedalToastTimer = setTimeout(() => { pedalToastEl.style.opacity = '0'; }, 900);
+  }
   let pedalScrollAnim = null;
   function pedalScrollBy(dir){
     const wasPlaying = autoscrolling || pedalScrollResume;
