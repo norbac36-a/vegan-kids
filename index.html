@@ -3949,9 +3949,35 @@ Sintes = -2 +20"></textarea>
     const a = ev && ev.action;
     if(a === 'next') document.getElementById('btn-next-song').click();
     else if(a === 'prev') document.getElementById('btn-prev-song').click();
-    else if(a === 'scroll_down') lyricsScroll.scrollBy({ top: Math.round(lyricsScroll.clientHeight * 0.6), behavior: 'smooth' });
-    else if(a === 'scroll_up') lyricsScroll.scrollBy({ top: -Math.round(lyricsScroll.clientHeight * 0.6), behavior: 'smooth' });
+    else if(a === 'scroll_down') pedalScrollBy(1);
+    else if(a === 'scroll_up') pedalScrollBy(-1);
   }
+  // Scroll con el pedal. Si el autoscroll está en marcha, se para mientras
+  // se mueve la letra (si no, su siguiente fotograma sobrescribe el scrollTop
+  // y el pedal "no se nota") y luego retoma desde la nueva posición, igual
+  // que al arrastrar con el dedo. Animación propia con requestAnimationFrame
+  // (scrollBy 'smooth' no es fiable en Safari/iPad).
+  let pedalScrollAnim = null;
+  function pedalScrollBy(dir){
+    const wasPlaying = autoscrolling || pedalScrollResume;
+    if(autoscrolling) stopAutoscroll();
+    pedalScrollResume = wasPlaying;
+    const maxScroll = Math.max(0, lyricsScroll.scrollHeight - lyricsScroll.clientHeight);
+    const from = pedalScrollAnim ? pedalScrollAnim.to : lyricsScroll.scrollTop;
+    const to = Math.min(maxScroll, Math.max(0, from + dir * Math.round(lyricsScroll.clientHeight * 0.6)));
+    const start = performance.now(), dur = 250, begin = lyricsScroll.scrollTop;
+    pedalScrollAnim = { to };
+    function frame(now){
+      if(!pedalScrollAnim || pedalScrollAnim.to !== to) return; // sustituida por otra pulsación
+      const t = Math.min(1, (now - start) / dur);
+      lyricsScroll.scrollTop = begin + (to - begin) * (1 - Math.pow(1 - t, 3));
+      if(t < 1){ requestAnimationFrame(frame); return; }
+      pedalScrollAnim = null;
+      if(pedalScrollResume){ pedalScrollResume = false; startAutoscroll(); }
+    }
+    requestAnimationFrame(frame);
+  }
+  let pedalScrollResume = false;
   async function pedalPollOnce(){
     if(pedalBusy || !abletonConfig.url || stageEl.classList.contains('hidden')) return;
     pedalBusy = true;
