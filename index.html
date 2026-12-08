@@ -4198,7 +4198,11 @@ Sintes = -2 +20"></textarea>
     const sectionBlocks = lyricsContent.querySelectorAll(`.chord-lyric-block[data-section-idx="${cur.idx}"]`);
     if(!sectionBlocks.length) return elapsedForScrollTop(points, top);
     const span = next ? Math.max(0.001, next.sec - cur.sec) : 0.001;
-    const tops = Array.from(sectionBlocks).map(b => topWithinLyricsScroll(b));
+    // topWithinLyricsScroll resta un margen de ancla, así que en la primera
+    // sección las primeras líneas dan tops NEGATIVOS, pero el scroll real no
+    // baja de 0. Sin acotar, con la letra en 0 (inicio) el tiempo inferido
+    // saltaba a la 2ª línea y el play arrancaba saltándose la primera.
+    const tops = Array.from(sectionBlocks).map(b => Math.max(0, topWithinLyricsScroll(b)));
     if(sectionBlocks.length === 1 || top <= tops[0]) return cur.sec;
     for(let j = 1; j < tops.length; j++){
       if(top <= tops[j]){
@@ -4277,7 +4281,7 @@ Sintes = -2 +20"></textarea>
     lyricsScroll.scrollTop = target.top;
     updateCurrentLineHighlight(points, target.sec);
     updateSectionSidebarHighlight(target.sec);
-    if(wasPlaying) startAutoscroll();
+    if(wasPlaying){ pendingStartSec = target.sec; startAutoscroll(); }
   }
 
   function updateSectionSidebarHighlight(elapsedSec){
@@ -4443,6 +4447,7 @@ Sintes = -2 +20"></textarea>
     }
   }
 
+  let pendingStartSec = null;
   function startAutoscroll(){
     const song = songs[currentIndex];
     const totalHeight = lyricsScroll.scrollHeight - lyricsScroll.clientHeight;
@@ -4464,7 +4469,19 @@ Sintes = -2 +20"></textarea>
     // Reloj virtual (en ms) usado solo en modo con puntos de control: al
     // (re)arrancar, lo inferimos a partir de dónde esté ya el scroll, así
     // un play tras una pausa o un salto manual continúa desde ahí.
-    let elapsedMs = checkpoints ? elapsedForScrollTopByLine(checkpoints, scrollPos) * 1000 : 0;
+    // Con la letra arriba del todo (scrollTop 0) el play debe arrancar en el
+    // segundo 0. Inferirlo desde el scroll fallaba: el margen de ancla hace
+    // que la cabecera de la 2ª sección (p.ej. "Estrofa" tras una "Intro"
+    // corta) también mida top=0, y el play arrancaba ya dentro de la estrofa,
+    // saltándose la intro. Al saltar a una sección (seekToSection) se pasa
+    // su segundo exacto en vez de deducirlo.
+    let elapsedMs = 0;
+    if(checkpoints){
+      if(pendingStartSec != null) elapsedMs = pendingStartSec * 1000;
+      else if(scrollPos <= 0.5) elapsedMs = 0;
+      else elapsedMs = elapsedForScrollTopByLine(checkpoints, scrollPos) * 1000;
+    }
+    pendingStartSec = null;
 
     autoscrolling = true;
     lyricsContent.classList.add('playing');
