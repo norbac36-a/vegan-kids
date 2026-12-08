@@ -908,6 +908,8 @@ Sintes = -2 +20"></textarea>
         escribe +número para activar una pista y -número para mutearla, p.ej.
         «Piano = +2 -20» y «Sintes = -2 +20». Las que vayan con + deben estar en «Pistas
         activas» o «Pistas preparadas» (así quedan armadas y solo en silencio).
+        <br><b>Metrónomo de Ableton:</b> añade +metro (encender) o -metro (apagar) a una línea,
+        p.ej. «Sampler = 5 +metro» o «Fin = -metro».
       </span>
     </div>
     </div><!-- /panel ableton -->
@@ -2177,6 +2179,8 @@ Sintes = -2 +20"></textarea>
           if(t.scene !== null && t.scene !== undefined) parts.push(t.scene);
           (t.unmute || []).forEach(n => parts.push('+' + n));
           (t.mute || []).forEach(n => parts.push('-' + n));
+          if(t.metro === true) parts.push('+metro');
+          if(t.metro === false) parts.push('-metro');
           return `${t.label} = ${parts.join(' ')}`;
         }).join('\n')
       : '';
@@ -2665,14 +2669,16 @@ Sintes = -2 +20"></textarea>
       if(idx === -1) return null;
       const label = line.slice(0, idx).trim();
       if(!label) return null;
-      let scene = null; const mute = [], unmute = [];
+      let scene = null, metro = null; const mute = [], unmute = [];
       line.slice(idx + 1).split(/[\s,;]+/).filter(Boolean).forEach(tok => {
-        if(/^\+\d+$/.test(tok)) unmute.push(parseInt(tok.slice(1), 10));
+        if(/^\+metr/i.test(tok)) metro = true;
+        else if(/^-metr/i.test(tok)) metro = false;
+        else if(/^\+\d+$/.test(tok)) unmute.push(parseInt(tok.slice(1), 10));
         else if(/^-\d+$/.test(tok)) mute.push(parseInt(tok.slice(1), 10));
         else if(/^\d+$/.test(tok) && scene === null) scene = parseInt(tok, 10);
       });
-      if(scene === null && !mute.length && !unmute.length) return null;
-      return { label, scene, mute, unmute };
+      if(scene === null && !mute.length && !unmute.length && metro === null) return null;
+      return { label, scene, mute, unmute, metro };
     }).filter(Boolean);
   }
 
@@ -2960,7 +2966,7 @@ Sintes = -2 +20"></textarea>
   // Botones en directo que mutean/activan pistas (p.ej. "Piano = +2 -20"):
   // los números son los de Ableton (desde 1) y llevan el mismo "Desfase de
   // pista" que Pistas activas/preparadas.
-  function notifyMidTracks(mute, unmute){
+  function notifyMidTracks(mute, unmute, metro){
     if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const off = abletonConfig.trackOffset || 0;
@@ -2970,7 +2976,9 @@ Sintes = -2 +20"></textarea>
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mute: (mute || []).map(n => n + off), unmute: (unmute || []).map(n => n + off) }),
+      body: JSON.stringify(Object.assign(
+        { mute: (mute || []).map(n => n + off), unmute: (unmute || []).map(n => n + off) },
+        (metro === true || metro === false) ? { metronome: metro } : {})),
       signal: controller ? controller.signal : undefined,
     }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
       .finally(() => { if(timer) clearTimeout(timer); });
@@ -2991,7 +2999,7 @@ Sintes = -2 +20"></textarea>
       btn.textContent = t.label;
       btn.addEventListener('click', () => {
         if(t.scene !== null && t.scene !== undefined) notifyMidSceneChange(t.scene);
-        if((t.mute && t.mute.length) || (t.unmute && t.unmute.length)) notifyMidTracks(t.mute, t.unmute);
+        if((t.mute && t.mute.length) || (t.unmute && t.unmute.length) || t.metro === true || t.metro === false) notifyMidTracks(t.mute, t.unmute, t.metro);
         showToast(`Sonido: ${t.label}`);
       });
       liveTriggerRow.appendChild(btn);
