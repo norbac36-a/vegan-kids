@@ -137,7 +137,19 @@
   .reorder-col{display:flex;flex-direction:column;gap:2px;flex:0 0 auto;}
   .reorder-col button{background:none;border:none;color:var(--text-dim);font-size:12px;padding:2px 4px;}
   .reorder-col button:hover{color:var(--text);}
+  .drag-handle{flex:0 0 auto;width:36px;height:44px;margin:-6px 0 -6px -6px;background:none;border:none;
+    color:var(--text-dim);font-size:22px;line-height:1;padding:0;cursor:grab;touch-action:none;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:flex;align-items:center;justify-content:center;}
+  .drag-handle:active{cursor:grabbing;color:var(--accent);}
+  .drag-handle.disabled{opacity:.25;cursor:not-allowed;}
+  .song-row.dragging{position:relative;z-index:50;opacity:.95;border-color:var(--accent);
+    box-shadow:0 10px 28px rgba(0,0,0,.55);transition:none;pointer-events:none;}
+  .song-row.drop-before{box-shadow:0 -3px 0 0 var(--accent);}
+  .song-row.drop-after{box-shadow:0 3px 0 0 var(--accent);}
   .btn-star{background:none;border:none;color:var(--text-dim);font-size:18px;padding:4px;line-height:0;}
+  .btn-chip{flex:0 0 auto;border:1px solid var(--border);background:var(--panel-2);color:var(--text-dim);
+    border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;white-space:nowrap;}
+  .btn-chip.in-rep{background:var(--accent);border-color:var(--accent);color:var(--accent-text);}
   .btn-star.in-rep{color:var(--accent);}
 
   @media (min-width:640px){
@@ -254,6 +266,36 @@
   .transpose-row .box button:hover{background:var(--panel);}
   .transpose-row .value{min-width:52px;text-align:center;color:var(--text);font-weight:700;font-size:12px;}
 
+
+  /* ---- v9: cabecera estilo Stativ: título grande a la izquierda con artista+chips debajo;
+     a la derecha iconos y, debajo, transposición + contador + flechas (más grandes) ---- */
+  #stage-header{padding:8px 16px 8px;}
+  #stage-header .top-row{align-items:center;gap:16px;}
+  .title-block{min-width:0;flex:1 1 auto;}
+  #stage-title{font-size:34px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .stage-info{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;}
+  #stage-artist{font-size:15px;opacity:0.9;}
+  .stage-tags{margin-top:0;gap:6px;}
+  .stage-tag{font-size:13px;padding:3px 11px;}
+  .right-block{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;}
+  .icon-row{gap:8px;}
+  .icon-btn{width:36px;height:36px;font-size:16px;}
+  .ctrl-row{display:flex;align-items:center;gap:14px;}
+  .transpose-row>span{display:none;}
+  .transpose-row .box{padding:2px 4px;gap:6px;}
+  .transpose-row .box button{font-size:20px;width:30px;height:30px;}
+  .transpose-row .value{font-size:15px;min-width:64px;}
+  .nav-row{gap:4px;}
+  .nav-row button{font-size:42px;min-width:56px;min-height:44px;padding:0 10px;}
+  .nav-row .counter{font-size:26px;min-width:84px;}
+
+  @media (max-width:760px){
+    #stage-header .top-row{flex-wrap:wrap;}
+    .right-block{align-items:stretch;width:100%;}
+    .icon-row{justify-content:flex-end;}
+    .ctrl-row{justify-content:space-between;}
+    #stage-title{font-size:26px;white-space:normal;}
+  }
   .live-trigger-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
   .live-trigger-row.hidden{display:none;}
   .live-trigger-btn{background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.16);color:#f2f2f2;font-size:12px;font-weight:700;
@@ -735,29 +777,16 @@
       </span>
     </div>
 
-    <div class="field" id="f-hammond-preset-field">
-      <label for="f-hammond-preset">Hammond (preset automático, opcional)</label>
-      <select id="f-hammond-preset">
-        <option value="">— (no tocar, dejar como estaba)</option>
-        <option value="1">Preset 1 (All the Drawbars)</option>
-        <option value="2">Preset 2 (Church Organ)</option>
-      </select>
-      <span class="help-text">
-        Qué preset del Hammond B-3X usar al cargar esta canción. Si lo dejas en
-        "no tocar", se queda el que estuviera sonando en la canción anterior.
-      </span>
-    </div>
-
     <div class="field" id="f-hammond-keyboard-field">
-      <label for="f-hammond-keyboard">Hammond (teclado, opcional)</label>
+      <label for="f-hammond-keyboard">Hammond / FSVR (teclado, opcional)</label>
       <select id="f-hammond-keyboard">
         <option value="">— (no tocar, dejar como estaba)</option>
         <option value="ozonic">Ozonic</option>
         <option value="keylab">Arturia KeyLab</option>
       </select>
       <span class="help-text">
-        Qué teclado controla el Hammond en esta canción. Si lo dejas en "no tocar",
-        se queda el teclado de la canción anterior.
+        Qué teclado controla la pista del Hammond / FSVR en esta canción. Si lo dejas
+        en "no tocar", se queda el teclado de la canción anterior.
       </span>
     </div>
 
@@ -775,6 +804,19 @@
       <span class="help-text">
         Qué cadena del rack del Prophet V3 se activa al cargar esta canción.
         Si lo dejas en "no tocar", se queda la de la canción anterior.
+      </span>
+    </div>
+
+    <div class="field" id="f-prophet-keyboard-field">
+      <label for="f-prophet-keyboard">Prophet (teclado, opcional)</label>
+      <select id="f-prophet-keyboard">
+        <option value="">— (no tocar, dejar como estaba)</option>
+        <option value="ozonic">Ozonic</option>
+        <option value="keylab">Arturia KeyLab</option>
+      </select>
+      <span class="help-text">
+        Qué teclado controla la pista del Prophet en esta canción. Si lo dejas en
+        "no tocar", se queda el teclado de la canción anterior.
       </span>
     </div>
 
@@ -953,39 +995,43 @@ Volver al sonido 1 = 6"></textarea>
 <div id="stage" class="hidden">
   <div id="stage-header">
     <div class="top-row">
-      <div>
+      <div class="title-block">
         <h2 id="stage-title">—</h2>
-        <p id="stage-artist">—</p>
-        <div class="stage-tags">
-          <span class="stage-tag" id="tag-key">—</span>
-          <span class="stage-tag" id="tag-bpm">— bpm</span>
-          <span class="stage-tag" id="tag-duration">—</span>
-          <span class="stage-tag" id="tag-cs" title="Diagnóstico temporal: qué chainSelectors tiene esta canción ahora mismo">CS: —</span>
+        <div class="stage-info">
+          <p id="stage-artist">—</p>
+          <div class="stage-tags">
+            <span class="stage-tag" id="tag-key">—</span>
+            <span class="stage-tag" id="tag-bpm">— bpm</span>
+            <span class="stage-tag" id="tag-duration">—</span>
+            <span class="stage-tag" id="tag-cs" title="Diagnóstico temporal: qué chainSelectors tiene esta canción ahora mismo">CS: —</span>
+          </div>
         </div>
       </div>
-      <div class="icon-row">
-        <button class="icon-btn" id="btn-chords-only" title="Mostrar solo acordes (sin letra)">🎸</button>
-        <button class="icon-btn" id="btn-edit-current" title="Editar">✎</button>
-        <button class="icon-btn" id="btn-chord-photo" title="Foto de acordes">📷</button>
-        <button class="icon-btn" id="btn-lock" title="Mantener pantalla encendida">🔓</button>
-        <button class="icon-btn" id="btn-close-stage" title="Cerrar">✕</button>
+      <div class="right-block">
+        <div class="icon-row">
+          <button class="icon-btn" id="btn-chords-only" title="Mostrar solo acordes (sin letra)">🎸</button>
+          <button class="icon-btn" id="btn-edit-current" title="Editar">✎</button>
+          <button class="icon-btn" id="btn-chord-photo" title="Foto de acordes">📷</button>
+          <button class="icon-btn" id="btn-lock" title="Mantener pantalla encendida">🔓</button>
+          <button class="icon-btn" id="btn-close-stage" title="Cerrar">✕</button>
+        </div>
+        <div class="ctrl-row">
+          <div class="transpose-row">
+            <span>TRANSPOSAR</span>
+            <div class="box">
+              <button id="btn-transpose-down">−</button>
+              <span class="value" id="transpose-value">0 · —</span>
+              <button id="btn-transpose-up">+</button>
+            </div>
+          </div>
+          <div class="nav-row">
+            <button id="btn-prev-song">‹</button>
+            <span class="counter" id="stage-counter">1 / 1</span>
+            <button id="btn-next-song">›</button>
+          </div>
+        </div>
       </div>
       <input type="file" id="chord-photo-input" accept="image/*" class="hidden">
-    </div>
-
-    <div class="nav-row">
-      <button id="btn-prev-song">‹</button>
-      <span class="counter" id="stage-counter">1 / 1</span>
-      <button id="btn-next-song">›</button>
-    </div>
-
-    <div class="transpose-row">
-      <span>TRANSPOSAR</span>
-      <div class="box">
-        <button id="btn-transpose-down">−</button>
-        <span class="value" id="transpose-value">0 · —</span>
-        <button id="btn-transpose-up">+</button>
-      </div>
     </div>
 
     <div class="live-trigger-row hidden" id="live-trigger-row"></div>
@@ -1447,7 +1493,7 @@ Volver al sonido 1 = 6"></textarea>
   const SECTION_COLOR_RULES = [
     [/^(intro|instrumental)/, '#4a90e2'],   // azul
     [/^(estrofa|verse|verso)/, '#3daa6b'],  // verde
-    [/^pre[-\s]?tornada/, '#2bb3a3'],       // turquesa
+    [/^pre[-\s]?(tornada|estribillo|chorus)/, '#2bb3a3'],       // turquesa
     [/^(tornada|chorus|estribillo)/, '#e0963a'], // naranja/dorado
     [/^(pont|bridge|puente|solo|canvi|cambio)/, '#d9534f'], // rojo
     [/^(aturada|final|outro)/, '#9b6fd1'],  // morado
@@ -1802,14 +1848,12 @@ Volver al sonido 1 = 6"></textarea>
       row.className = 'song-row';
       const inRep = isInRepertoire(song);
       const repToggleHtml = activeListTab === 'db'
-        ? `<button class="btn-star${inRep ? ' in-rep' : ''}" data-act="toggle-rep"
-             title="${inRep ? 'Quitar del repertorio' : 'Añadir al repertorio'}">${inRep ? '★' : '☆'}</button>`
+        ? `<button class="btn-chip${inRep ? ' in-rep' : ''}" data-act="toggle-rep"
+             title="${inRep ? 'Va al concierto. Toca para pasarlo a reserva' : 'En reserva. Toca para añadirlo al concierto'}">${inRep ? '★ Concierto' : '☆ Reserva'}</button>`
         : `<button class="btn btn-icon btn-sm" data-act="remove-rep" title="Quitar del repertorio">⏏</button>`;
       row.innerHTML = `
-        <div class="reorder-col">
-          <button data-act="up" ${pos===0?'disabled':''} title="Subir">▲</button>
-          <button data-act="down" ${pos===entries.length-1?'disabled':''} title="Bajar">▼</button>
-        </div>
+        <button class="drag-handle${query ? ' disabled' : ''}" data-act="drag"
+          title="${query ? 'Borra la búsqueda para poder reordenar' : 'Arrastra para cambiar de sitio'}">⠿</button>
         <button class="play-ic" data-act="open" title="Tocar">▶</button>
         <div class="swatch" style="background:${song.color || '#1c1c1c'}"></div>
         <div class="info" data-act="open">
@@ -1829,8 +1873,7 @@ Volver al sonido 1 = 6"></textarea>
           ${activeListTab === 'db' ? '<button class="btn btn-icon btn-sm" data-act="delete" title="Eliminar">🗑</button>' : ''}
         </div>
       `;
-      row.querySelector('[data-act="up"]').addEventListener('click', (e) => { e.stopPropagation(); moveSong(idx, -1); });
-      row.querySelector('[data-act="down"]').addEventListener('click', (e) => { e.stopPropagation(); moveSong(idx, 1); });
+      initRowDrag(row.querySelector('[data-act="drag"]'), row, idx, entries, !!query);
       row.querySelectorAll('[data-act="open"]').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openStage(idx); }));
       row.querySelector('[data-act="edit"]').addEventListener('click', (e) => { e.stopPropagation(); openEditor(idx); });
       const delBtn = row.querySelector('[data-act="delete"]');
@@ -1899,6 +1942,109 @@ Volver al sonido 1 = 6"></textarea>
     renderList();
   }
 
+  // Reordenar arrastrando el asa ⠿ (Pointer Events: vale con dedo en iPad y
+  // con ratón). La fila arrastrada sigue al dedo; una línea marca dónde caerá.
+  // Con la lista de "Repertorio" el destino se calcula sobre las canciones
+  // visibles y se traduce al índice real de "songs" (las que no están en el
+  // repertorio no se enseñan, pero se conservan). Si hay búsqueda activa no
+  // se puede arrastrar (la lista filtrada no representa el orden real).
+  function getScrollParent(el){
+    let p = el.parentElement;
+    while(p && p !== document.body){
+      const oy = getComputedStyle(p).overflowY;
+      if((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+      p = p.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function initRowDrag(handle, row, idx, entries, filtered){
+    if(filtered) return;
+    handle.addEventListener('click', (e) => e.stopPropagation());
+    handle.addEventListener('pointerdown', (e) => {
+      if(e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rows = Array.from(songListEl.children);
+      const from = rows.indexOf(row);
+      if(from < 0 || rows.length < 2) return;
+      const scroller = getScrollParent(songListEl);
+      const st = {
+        pointerId: e.pointerId, startY: e.clientY, curY: e.clientY,
+        scrollStart: scroller.scrollTop, scroller, to: from, raf: 0, done: false
+      };
+      try{ handle.setPointerCapture(e.pointerId); }catch(_){}
+      row.classList.add('dragging');
+
+      const others = rows.filter(r => r !== row);
+      const clearMarks = () => rows.forEach(r => r.classList.remove('drop-before','drop-after'));
+
+      const update = () => {
+        const dy = (st.curY - st.startY) + (scroller.scrollTop - st.scrollStart);
+        row.style.transform = `translateY(${dy}px)`;
+        // posición de destino entre las demás filas
+        let to = 0;
+        for(const r of others){
+          const b = r.getBoundingClientRect();
+          if(st.curY > b.top + b.height / 2) to++;
+        }
+        st.to = to;
+        clearMarks();
+        if(to < others.length) others[to].classList.add('drop-before');
+        else others[others.length - 1].classList.add('drop-after');
+      };
+
+      const tick = () => {
+        if(st.done) return;
+        const vh = window.innerHeight, edge = 80;
+        let speed = 0;
+        if(st.curY < edge) speed = -Math.ceil((edge - st.curY) / 6);
+        else if(st.curY > vh - edge) speed = Math.ceil((st.curY - (vh - edge)) / 6);
+        if(speed){
+          if(scroller === document.scrollingElement || scroller === document.documentElement) window.scrollBy(0, speed);
+          else scroller.scrollTop += speed;
+        }
+        update();
+        st.raf = requestAnimationFrame(tick);
+      };
+
+      const finish = (commit) => {
+        if(st.done) return;
+        st.done = true;
+        cancelAnimationFrame(st.raf);
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onCancel);
+        try{ handle.releasePointerCapture(st.pointerId); }catch(_){}
+        row.classList.remove('dragging');
+        row.style.transform = '';
+        clearMarks();
+        if(!commit || st.to === from){ return; }
+        // entradas visibles sin la arrastrada → índice real de destino
+        const otherEntries = entries.filter(en => en.idx !== idx);
+        let insertAt;
+        if(st.to < otherEntries.length){
+          const t = otherEntries[st.to].idx;
+          insertAt = t > idx ? t - 1 : t;
+        } else {
+          const t = otherEntries[otherEntries.length - 1].idx;
+          insertAt = (t > idx ? t - 1 : t) + 1;
+        }
+        const [moved] = songs.splice(idx, 1);
+        songs.splice(insertAt, 0, moved);
+        saveSongs();
+        renderList();
+      };
+      const onMove = (ev) => { if(ev.pointerId === st.pointerId){ st.curY = ev.clientY; ev.preventDefault(); } };
+      const onUp = (ev) => { if(ev.pointerId === st.pointerId) finish(true); };
+      const onCancel = (ev) => { if(ev.pointerId === st.pointerId) finish(false); };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onCancel);
+      st.raf = requestAnimationFrame(tick);
+    });
+  }
+
   // En la pestaña "Base de datos" sube/baja la canción contigua, tal cual
   // antes. En "Repertorio" salta las canciones no marcadas, para que el
   // orden de arriba/abajo sea el orden dentro del repertorio, no el de la
@@ -1943,9 +2089,9 @@ Volver al sonido 1 = 6"></textarea>
   const btnInsertSection = document.getElementById('btn-insert-section');
   const fAbletonPitch = document.getElementById('f-ableton-pitch');
   const fPianoModel = document.getElementById('f-piano-model');
-  const fHammondPreset = document.getElementById('f-hammond-preset');
   const fHammondKeyboard = document.getElementById('f-hammond-keyboard');
   const fProphetPreset = document.getElementById('f-prophet-preset');
+  const fProphetKeyboard = document.getElementById('f-prophet-keyboard');
   const fFsvrPreset = document.getElementById('f-fsvr-preset');
   const fExtraScenes = document.getElementById('f-extra-scenes');
   const fLiveTriggers = document.getElementById('f-live-triggers');
@@ -1991,7 +2137,10 @@ Volver al sonido 1 = 6"></textarea>
 
   let editingIndex = null; // null = nueva canción
 
+  let manualImportPending=false;
   function openEditor(idx){
+    manualImportPending=false;
+    const enable=document.getElementById('manual-enable-ableton');if(enable){enable.checked=false;enable.parentElement.hidden=!(typeof idx==='number' && songs[idx].manualSoundsPending);}
     editingIndex = (typeof idx === 'number') ? idx : null;
     const song = editingIndex !== null ? songs[editingIndex] : null;
     switchEditorTab('info'); // siempre se abre por la primera pestaña
@@ -2009,8 +2158,8 @@ Volver al sonido 1 = 6"></textarea>
     fContent.value = song ? song.content || '' : DEFAULT_CONTENT;
     fAbletonPitch.value = (song && song.abletonPitchOffset) ? song.abletonPitchOffset : 0;
     fPianoModel.value = (song && song.pianoModel !== undefined && song.pianoModel !== null) ? String(song.pianoModel) : '';
-    fHammondPreset.value = (song && song.hammondPreset !== undefined && song.hammondPreset !== null) ? String(song.hammondPreset) : '';
     fHammondKeyboard.value = (song && typeof song.hammondKeyboard === 'string') ? song.hammondKeyboard : '';
+    fProphetKeyboard.value = (song && typeof song.prophetKeyboard === 'string') ? song.prophetKeyboard : '';
     fProphetPreset.value = (song && song.prophetPreset !== undefined && song.prophetPreset !== null) ? String(song.prophetPreset) : '';
     fFsvrPreset.value = (song && song.fsvrPreset !== undefined && song.fsvrPreset !== null) ? String(song.fsvrPreset) : '';
     fExtraScenes.value = (song && Array.isArray(song.extraLoadScenes))
@@ -2591,6 +2740,7 @@ Volver al sonido 1 = 6"></textarea>
     }
     const color = isValidHex(fColorHex.value) ? fColorHex.value : '#1c1c1c';
     const data = {
+      manualSoundsPending: !!(manualImportPending || (editingIndex !== null && songs[editingIndex].manualSoundsPending)) && !document.getElementById('manual-enable-ableton').checked,
       title,
       artist: fArtist.value.trim(),
       key: fKey.value.trim(),
@@ -2612,8 +2762,9 @@ Volver al sonido 1 = 6"></textarea>
       content: fContent.value,
       abletonPitchOffset: parseInt(fAbletonPitch.value, 10) || 0,
       pianoModel: fPianoModel.value === '' ? null : parseInt(fPianoModel.value, 10),
-      hammondPreset: fHammondPreset.value === '' ? null : parseInt(fHammondPreset.value, 10),
+      hammondPreset: null,
       hammondKeyboard: fHammondKeyboard.value === '' ? null : fHammondKeyboard.value,
+      prophetKeyboard: fProphetKeyboard.value === '' ? null : fProphetKeyboard.value,
       prophetPreset: fProphetPreset.value === '' ? null : parseInt(fProphetPreset.value, 10),
       fsvrPreset: fFsvrPreset.value === '' ? null : parseInt(fFsvrPreset.value, 10),
       extraLoadScenes: parseExtraScenes(fExtraScenes.value),
@@ -2729,7 +2880,8 @@ Volver al sonido 1 = 6"></textarea>
   // añaden pistas nuevas al principio de la sesión de Ableton (como las 3
   // de los samplers), no hay que ir canción por canción corrigiendo a mano
   // los números guardados de cada una.
-  function notifyAbleton(sceneIndex, transpose, chainSelectors, activeTracks, preparedTracks, pianoModel, hammondPreset, hammondKeyboard, prophetPreset, fsvrPreset){
+  function notifyAbleton(sceneIndex, transpose, chainSelectors, activeTracks, preparedTracks, pianoModel, hammondPreset, hammondKeyboard, prophetPreset, fsvrPreset, prophetKeyboard){
+    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/song-change';
     const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2749,8 +2901,8 @@ Volver al sonido 1 = 6"></textarea>
     // Hammond (song.hammondPreset = 1 o 2, song.hammondKeyboard = "ozonic" o
     // "keylab"): igual que el piano, solo se mandan si la canción tiene un
     // valor explícito; con null/vacío no se manda nada ("no tocar").
-    if(hammondPreset !== undefined && hammondPreset !== null) body.hammondPreset = hammondPreset;
     if(typeof hammondKeyboard === 'string' && hammondKeyboard) body.hammondKeyboard = hammondKeyboard;
+    if(typeof prophetKeyboard === 'string' && prophetKeyboard) body.prophetKeyboard = prophetKeyboard;
     if(prophetPreset !== undefined && prophetPreset !== null) body.prophetPreset = prophetPreset;
     if(fsvrPreset !== undefined && fsvrPreset !== null) body.fsvrPreset = fsvrPreset;
     fetch(url, {
@@ -2768,6 +2920,7 @@ Volver al sonido 1 = 6"></textarea>
   // dispara la escena que le digas, TAL CUAL, sin sumarle abletonConfig.offset
   // (a propósito: esos números se escriben a mano mirando Ableton).
   function notifyMidSceneChange(scene){
+    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/mid-scene-change';
     const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -3353,7 +3506,27 @@ Volver al sonido 1 = 6"></textarea>
     stageEl.classList.toggle('practice-mode', practiceMode);
     stageEl.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    enterFullscreen();
     renderStageSong();
+  }
+
+  // Pantalla completa al abrir el escenario (solo funciona desde un toque del usuario).
+  // iPad Safari usa la versión con prefijo webkit; en iPhone no existe y se ignora.
+  function enterFullscreen(){
+    try{
+      const d = document, el = d.documentElement;
+      if(d.fullscreenElement || d.webkitFullscreenElement) return;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if(req){ const r = req.call(el); if(r && r.catch) r.catch(()=>{}); }
+    }catch(e){}
+  }
+  function exitFullscreen(){
+    try{
+      const d = document;
+      if(!(d.fullscreenElement || d.webkitFullscreenElement)) return;
+      const ex = d.exitFullscreen || d.webkitExitFullscreen;
+      if(ex){ const r = ex.call(d); if(r && r.catch) r.catch(()=>{}); }
+    }catch(e){}
   }
 
   // Abre el escenario en la primera canción del repertorio (lo que antes
@@ -3370,6 +3543,7 @@ Volver al sonido 1 = 6"></textarea>
   }
 
   function closeStage(){
+    exitFullscreen();
     stopAutoscroll();
     stopMetronome();
     releaseWakeLock();
@@ -3437,7 +3611,7 @@ Volver al sonido 1 = 6"></textarea>
     // Aviso opcional al ayudante de Ableton (si está configurado): esta
     // canción y este transporte. No hace nada si no hay URL guardada, y si
     // falla no afecta al resto de la app (ver notifyAbleton).
-    notifyAbleton(currentIndex, abletonPitchFor(song), song.chainSelectors, song.activeTracks, song.preparedTracks, song.pianoModel, song.hammondPreset, song.hammondKeyboard, song.prophetPreset, song.fsvrPreset);
+    notifyAbleton(currentIndex, abletonPitchFor(song), song.chainSelectors, song.activeTracks, song.preparedTracks, song.pianoModel, null, song.hammondKeyboard, song.prophetPreset, song.fsvrPreset, song.prophetKeyboard);
     // Algunas canciones necesitan encender DOS sonidos a la vez porque esas
     // pistas no comparten fila de escena en Ableton (song.extraLoadScenes).
     // Se disparan igual que un botón de "cambio de sonido en directo", pero
@@ -3649,6 +3823,8 @@ Volver al sonido 1 = 6"></textarea>
   // Teclado: flechas para navegar, espacio para play/pause (solo en modo escenario)
   document.addEventListener('keydown', (e) => {
     if(stageEl.classList.contains('hidden')) return;
+    if(!manualDialog.hidden || !editorOverlay.classList.contains('hidden')) return;
+    if(e.target.closest && e.target.closest('input,textarea,select,[contenteditable=true]')) return;
     if(document.activeElement === obsText) return;
     if(e.key === 'ArrowRight'){ document.getElementById('btn-next-song').click(); }
     else if(e.key === 'ArrowLeft'){ document.getElementById('btn-prev-song').click(); }
@@ -4713,6 +4889,182 @@ Volver al sonido 1 = 6"></textarea>
       navigator.serviceWorker.register('sw.js').catch(() => {});
     });
   }
+
+  /* Importador local, sin IA ni peticiones de red. */
+
+  const manualChordRe=/^[A-G](?:#|b)?(?:maj7|maj9|m7b5|m|m7|m9|m6|m11|m13|7|9|11|13|6|sus2|sus4|add9|dim|dim7|aug)?(?:\/[A-G](?:#|b)?)?$/;
+  const manualNames='intro|introducción|estrofa|verse|verso|estribillo|chorus|coro|tornada|pre[- ]?chorus|pre[- ]?estribillo|puente|bridge|pont|solo|instrumental|outro|final';
+  const manualNameRe=new RegExp('^('+manualNames+')(?:\\s+(\\d+))?\\s*(:)?\\s*(.*)$','i');
+  const manualCap=t=>t.charAt(0).toUpperCase()+t.slice(1);
+  const manualTokens=line=>Array.from(line.matchAll(/\S+/g));
+  const manualNormalize=t=>String(t).replace(/\r\n?/g,'\n').replace(/[\u2028\u2029]/g,'\n').replace(/\p{Cf}/gu,'').replace(/\p{Zs}/gu,' ');
+  const manualClean=line=>line.replace(/[()]/g,' ');
+  const manualRepRe=/^[x×]\d+$/i;
+  const manualIsChordLine=line=>{const t=manualTokens(manualClean(line));const c=t.filter(m=>manualChordRe.test(m[0])).length;const r=t.filter(m=>manualRepRe.test(m[0])).length;return c>0&&c+r===t.length;};
+  function hasAboveChords(text){return manualNormalize(text).split('\n').some(l=>!l.includes('[')&&manualIsChordLine(l));}
+  let manualSnapped=0,manualChordLines=0;
+  function manualDiag(text){const c=manualNormalize(text).split('\n').find(l=>{const t=l.trim();return t.length>0&&t.length<=10&&/^[A-Ga-g]/.test(t)&&!manualIsChordLine(l)&&!/\s[a-z]/i.test(t);});return c?' Línea que parecía acorde y no se ha reconocido: "'+c.trim()+'" (códigos: '+Array.from(c.trim()).map(ch=>'U+'+ch.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ')+').':'';}
+  function manualFixApostrophes(text){let n=0;const out=String(text).replace(/(\p{L})\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";}).replace(/(^|[\s"(])\?(?=\p{L})/gu,(m,a)=>{n++;return a+"'";});return {text:out,count:n};}
+  function manualSnap(line,at){
+    at=Math.min(Math.max(at,0),line.length);
+    if(at<=0||at>=line.length)return at;
+    if(/\s/.test(line[at])){let nx0=at;while(nx0<line.length&&/\s/.test(line[nx0]))nx0++;if(nx0<line.length){manualSnapped++;return nx0;}return at;}
+    if(/\s/.test(line[at-1]))return at;
+    let st=at;while(st>0&&!/\s/.test(line[st-1]))st--;
+    let en=at;while(en<line.length&&!/\s/.test(line[en]))en++;
+    let nx=en;while(nx<line.length&&/\s/.test(line[nx]))nx++;
+    const back=at-st,fwd=nx-at,hasNext=nx<line.length;
+    let to=at;
+    if(back<=3&&(!hasNext||back<=fwd))to=st;else if(hasNext&&fwd<=3)to=nx;
+    if(to!==at)manualSnapped++;
+    return to;
+  }
+  function splitManualSong(text,single){
+    const raw=manualNormalize(text).split('\n');
+    const lines=[];
+    raw.forEach((l,i)=>{
+      const t=l.trim();const m=(t.startsWith('[')||t.startsWith('##'))?null:t.match(manualNameRe);
+      if(m){
+        const label=manualCap(m[1])+(m[2]?' '+m[2]:'');const colon=!!m[3];const rest=m[4].trim();
+        const prevBlank=i===0||!raw[i-1].trim();const nextFilled=!!(raw[i+1]&&raw[i+1].trim());
+        const restChords=!!rest&&manualTokens(rest).every(x=>manualChordRe.test(x[0]));
+        if(restChords){lines.push('## '+label);lines.push(rest);return;}
+        if(!rest&&(colon||(prevBlank&&nextFilled))){lines.push('## '+label);return;}
+      }
+      lines.push(l);
+    });
+    const heading=line=>{const t=line.trim();if(/^##\s+\S/.test(t))return t.replace(/^##\s+/,'');const m=t.match(/^\[(intro|introducción|estrofa|verse|verso|estribillo|chorus|coro|tornada|pre[- ]?chorus|pre[- ]?estribillo|puente|bridge|pont|solo|instrumental|outro|final)(?:\s+(\d+))?\]$/i);return m?m[1]+(m[2]?' '+m[2]:''):null;};
+    const labeled=lines.some(l=>heading(l)!==null);
+    const blocks=[];let title='',body=[];
+    function flush(){if(title||body.some(l=>l.trim()))blocks.push({title:title||'Parte '+(blocks.length+1),body:body.join('\n').replace(/^\n+|\n+$/g,'')});title='';body=[];}
+    for(const line of lines){const h=heading(line);if(h!==null){flush();title=h;}else if(!line.trim()&&!labeled&&!single){flush();}else body.push(line.replace(/\s+$/,''));}
+    flush();if(single&&!labeled&&blocks.length===1)blocks[0].title='Letra';return blocks;
+  }
+  function convertAboveChords(text){
+    const lines=manualNormalize(text).replace(/\t/g,'    ').split('\n');const out=[];
+    for(let i=0;i<lines.length;i++){
+      const line=lines[i];if(line.includes('[')||!manualIsChordLine(line)){out.push(line);continue;}
+      const all=manualTokens(manualClean(line));const ts=all.filter(m=>manualChordRe.test(m[0]));const reps=all.filter(m=>!manualChordRe.test(m[0])).map(m=>m[0]);manualChordLines++;const next=lines[i+1];
+      if(next!==undefined&&next.trim()&&!manualIsChordLine(next)&&!next.includes('[')){
+        const pos=ts.map(t=>manualSnap(next,Math.min(t.index,next.length)));
+        let merged=next;for(let j=ts.length-1;j>=0;j--){merged=merged.slice(0,pos[j])+'['+ts[j][0]+']'+merged.slice(pos[j]);}if(reps.length)merged+=' '+reps.join(' ');out.push(merged);i++;
+      }else out.push(ts.map(m=>'['+m[0]+']').join(' ')+(reps.length?' '+reps.join(' '):''));
+    }return out.join('\n');
+  }
+  const manualStop=new Set(("a an the and or but of to in on at for with from by as is are was were be been it its i you he she we they me my your our their this that these those not no so if then than do does did have has had will would can could just up out about into over how what when who all get got "+"el la los las un una unos unas y o pero de del al en con por para como es son era ser no si se te tu mi su lo le les que yo me nos "+"els les i amb per com és són jo tu ell ella nosaltres vosaltres elles aquest aquesta").split(' '));
+  function manualSuggest(text){
+    const units=[];let cur=[];
+    manualNormalize(text).split('\n').forEach(l=>{if(!l.trim()||/^##\s/.test(l.trim())){if(cur.length)units.push(cur);cur=[];}else cur.push(l.replace(/\s+$/,''));});
+    if(cur.length)units.push(cur);
+    const info=units.map(u=>{
+      const lyric=u.join(' ').replace(/\[[^\]]+\]/g,'').toLowerCase().replace(/(^|\s)[x×]\d+(?=\s|$)/g,' ').replace(/[^\p{L}\p{N}'\s]/gu,' ').replace(/\s+/g,' ').trim();
+      return {lines:u,lyric,words:lyric?lyric.split(' '):[],label:'',why:''};
+    });
+    const n=info.length;
+    if(n<2)return {blocks:[{title:'Letra',body:units.map(u=>u.join('\n')).join('\n')}],note:'No hay párrafos separados por líneas en blanco: no puedo proponer secciones.'};
+    // frase clave: el bigrama de palabras con contenido que aparece en más bloques distintos
+    const counts=new Map();
+    info.forEach(b=>{const seen=new Set();for(let i=0;i+1<b.words.length;i++){const a=b.words[i],c=b.words[i+1];if(manualStop.has(a)||manualStop.has(c)||a.length<3||c.length<3)continue;seen.add(a+' '+c);}seen.forEach(k=>counts.set(k,(counts.get(k)||0)+1));});
+    let key='',keyCount=0;counts.forEach((v,k)=>{if(v>keyCount){key=k;keyCount=v;}});
+    const useKey=keyCount>=3&&keyCount/n<=0.7;
+    const rep=new Map();info.forEach(b=>{if(b.words.length>=4)rep.set(b.lyric,(rep.get(b.lyric)||0)+1);});
+    let method;
+    info.forEach((b,i)=>{
+      if(!b.lyric){b.label=i===0?'Intro':(i===n-1?'Final':'Instrumental');return;}
+      const hasKey=useKey&&(' '+b.lyric+' ').includes(' '+key+' ');
+      const repeated=(rep.get(b.lyric)||0)>=2;
+      if(hasKey||(!useKey&&repeated))b.label='Estribillo';
+      else if(repeated)b.label='Pre-estribillo';
+      else b.label='Estrofa';
+    });
+    method=useKey?'Estribillo detectado por la frase «'+key+'» (aparece en '+keyCount+' de '+n+' bloques).':(info.some(b=>b.label==='Estribillo')?'Estribillo detectado por texto repetido.':'No he encontrado ninguna frase ni texto repetido: todo es Estrofa.');
+    const sizes=info.map(b=>b.lines.length).sort((a,b)=>a-b);const median=sizes[Math.floor(n/2)];
+    const merge=median<=2;
+    const blocks=[];let verse=0,merged=0;
+    info.forEach(b=>{
+      const last=blocks[blocks.length-1];
+      if(merge&&last&&last.label===b.label&&b.label!=='Instrumental'){last.lines.push(...b.lines);merged++;return;}
+      blocks.push({label:b.label,lines:[...b.lines]});
+    });
+    const out=blocks.map(b=>({title:b.label==='Estrofa'?'Estrofa '+(++verse):b.label,body:b.lines.join('\n')}));
+    return {blocks:out,note:method+(merged?' He unido '+merged+' bloques cortos del mismo tipo.':'')+' Es una propuesta: revisa los nombres.'};
+  }
+  function manualContent(blocks){return blocks.map(b=>'## '+b.title.replace(/[\r\n]/g,' ')+'\n'+b.body).join('\n\n');}
+  const manualDialog=document.createElement('div');manualDialog.hidden=true;manualDialog.setAttribute('role','dialog');manualDialog.setAttribute('aria-modal','true');manualDialog.setAttribute('aria-label','Importar lletra i acords');manualDialog.id='manual-song-dialog';
+  manualDialog.innerHTML=`<h2>Añadir letra y acordes <small>(importador v7)</small></h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra. Los acordes los aportas tú.</p>
+  <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label><label>BPM (opcional)<input id="ms-bpm" inputmode="numeric" placeholder="80"></label><label>Duración mm:ss (opcional; sirve para estimar los tiempos de sección)<input id="ms-dur" placeholder="4:30"></label>
+  <label>Letra con acordes, si los tienes<textarea id="ms-source" rows="7" placeholder="[Estrofa]\n[Am]Tu letra...\n\n[Estribillo]\n[C]Tu letra..."></textarea></label>
+  <label><input type="checkbox" id="ms-single"> Una sola sección (no separar por párrafos; útil si la letra no trae Estrofa/Estribillo)</label><label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button> <button type="button" id="ms-suggest">Proponer Intro / Estrofa / Estribillo</button><p id="ms-status" role="status" aria-live="polite"></p>
+  <div id="ms-blocks"></div><h3 id="ms-preview-title" hidden>Vista previa</h3><div class="preview-box" id="ms-preview" hidden></div>
+  <div id="ms-chords" hidden><label>Acorde<select id="ms-root"></select><select id="ms-quality"></select></label><button type="button" id="ms-insert">Insertar acorde donde está el cursor</button><p>Selecciona primero una posición en la letra de una parte. También puedes escribir [Am], [G7] o [D/F#].</p></div>
+  <button type="button" id="ms-add">Añadir parte vacía</button> <button type="button" id="ms-review">Revisar y guardar en el editor</button> <button type="button" id="ms-close">Cerrar</button>`;
+  const manualStyle=document.createElement('style');manualStyle.textContent=`#manual-song-dialog[hidden]{display:none!important}#manual-song-dialog{position:fixed;z-index:300;top:5vh;left:50%;transform:translateX(-50%);box-shadow:0 0 0 100vmax #000b;background:var(--panel,#101b2c);color:var(--text,white);border:1px solid #23cde0;border-radius:16px;width:min(720px,94vw);max-height:88vh;overflow:auto;padding:20px;box-sizing:border-box}#manual-song-dialog::backdrop{background:#000b}#manual-song-dialog input,#manual-song-dialog textarea{display:block;width:100%;box-sizing:border-box;margin:6px 0 12px;padding:10px;background:var(--panel-2,#1b2b42);color:inherit;border:1px solid #607080;border-radius:6px}#manual-song-dialog input[type=checkbox]{display:inline-block;width:22px;height:22px;margin:0 10px 0 0;padding:0;vertical-align:middle}#manual-song-dialog button,#manual-song-dialog select{padding:10px;margin:4px;min-height:44px}#manual-song-dialog section{border:1px solid #607080;border-radius:10px;padding:12px;margin:12px 0}`;
+  document.head.appendChild(manualStyle);document.body.appendChild(manualDialog);
+  const ms=id=>document.getElementById('ms-'+id);
+  let manualBlocks=[],manualTarget=null;
+  for(const root of ['C','C#','Db','D','D#','Eb','E','F','F#','Gb','G','G#','Ab','A','A#','Bb','B'])ms('root').add(new Option(root,root));
+  for(const suffix of ['','m','7','maj7','m7','sus2','sus4','add9','dim','aug'])ms('quality').add(new Option(suffix||'Mayor',suffix));
+  function renderManualBlocks(){
+    ms('blocks').replaceChildren();manualTarget=null;
+    const normalized=manualBlocks.map(b=>b.body.trim().toLowerCase().replace(/\[[^\]]+\]/g,'').replace(/[.,;:!?¡¿]/g,'').replace(/\s+/g,' ').trim());
+    manualBlocks.forEach((b,i)=>{
+      const section=document.createElement('section');const label=document.createElement('label');label.textContent='Nombre de la parte '+(i+1);
+      const name=document.createElement('input');name.value=b.title;name.setAttribute('aria-label',label.textContent);name.oninput=()=>{b.title=name.value;refreshManualPreview();};label.appendChild(name);section.appendChild(label);
+      if(normalized[i]&&normalized.indexOf(normalized[i])!==i){const note=document.createElement('p');note.textContent='Texto repetido: podría ser un estribillo. Confirma su nombre.';section.appendChild(note);}
+      const area=document.createElement('textarea');area.rows=5;area.value=b.body;area.setAttribute('aria-label','Letra y acordes de la parte '+(i+1));area.oninput=()=>{b.body=area.value;refreshManualPreview();};area.onfocus=()=>manualTarget={area,block:b};section.appendChild(area);
+      function action(text,fn,disabled=false){const button=document.createElement('button');button.type='button';button.textContent=text;button.disabled=disabled;button.onclick=fn;section.appendChild(button);}
+      action('↑ Subir',()=>{[manualBlocks[i-1],manualBlocks[i]]=[b,manualBlocks[i-1]];renderManualBlocks();},i===0);
+      action('↓ Bajar',()=>{[manualBlocks[i+1],manualBlocks[i]]=[b,manualBlocks[i+1]];renderManualBlocks();},i===manualBlocks.length-1);
+      action('Repetir',()=>{manualBlocks.splice(i+1,0,{...b});renderManualBlocks();});
+      let deleteArmed=false;action('Eliminar',()=>{if(!deleteArmed){deleteArmed=true;ms('status').textContent='Pulsa otra vez Eliminar en esta parte para confirmarlo.';return;}manualBlocks.splice(i,1);renderManualBlocks();});
+      ms('blocks').appendChild(section);
+    });ms('chords').hidden=!manualBlocks.length;refreshManualPreview();
+  }
+  function refreshManualPreview(){const box=ms('preview');const has=manualBlocks.length>0;box.hidden=!has;ms('preview-title').hidden=!has;if(!has)return;try{box.innerHTML=renderParsedContent(parseContent(manualContent(manualBlocks)),0,false);}catch(e){box.textContent=manualContent(manualBlocks);}}
+  function addTap(input){const b=document.createElement('button');b.type='button';b.textContent='Tap';b.title='Toca al ritmo de la canción para medir el BPM';b.style.marginTop='4px';let taps=[];b.onclick=()=>{const now=performance.now();if(taps.length&&now-taps[taps.length-1]>2000)taps=[];taps.push(now);if(taps.length>8)taps.shift();if(taps.length>=3){let s=0;for(let i=1;i<taps.length;i++)s+=taps[i]-taps[i-1];input.value=Math.round(60000/(s/(taps.length-1)));input.dispatchEvent(new Event('input',{bubbles:true}));}};input.after(b);}
+  addTap(fBpm);addTap(ms('bpm'));
+  const manualButton=document.createElement('button');manualButton.type='button';manualButton.className='btn btn-accent';manualButton.textContent='＋ Importar letra y acordes';document.getElementById('btn-new-song').after(manualButton);
+  manualButton.onclick=()=>(manualDialog.hidden=false);ms('close').onclick=()=>(manualDialog.hidden=true);
+  let splitArmed=false;
+  let aboveTouched=false,singleTouched=false;ms('above').onchange=()=>{aboveTouched=true;};ms('single').onchange=()=>{singleTouched=true;};
+  ms('source').addEventListener('input',()=>{if(!aboveTouched)ms('above').checked=hasAboveChords(ms('source').value);});
+  ms('split').onclick=()=>{
+    if(manualBlocks.length&&!splitArmed){splitArmed=true;ms('status').textContent='Pulsa otra vez Organizar partes para sustituir el borrador por el texto inicial.';return;}
+    splitArmed=false;
+    const fixed=manualFixApostrophes(ms('source').value);const src=fixed.text;
+    let autoSingle=false;let sugNote='';
+    manualBlocks=splitManualSong(src,ms('single').checked);
+    const auto=!aboveTouched&&manualBlocks.some(b=>hasAboveChords(b.body));if(auto)ms('above').checked=true;
+    manualSnapped=0;manualChordLines=0;let converted=false;
+    if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
+    if(!ms('single').checked&&manualBlocks.length&&manualBlocks.every(b=>/^(Parte \d+|Letra)$/i.test(b.title.trim()))){const r=manualSuggest(manualBlocks.map(b=>b.body).join('\n\n'));manualBlocks=r.blocks;sugNote=' '+r.note;}
+    renderManualBlocks();
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte':' partes')+'.'+sugNote+(converted?(manualChordLines?' Acordes convertidos ('+manualChordLines+' líneas de acordes'+(manualSnapped?', '+manualSnapped+' ajustados al inicio de palabra':'')+').':' ATENCIÓN: no he reconocido ninguna línea de acordes.'+manualDiag(src)):(hasAboveChords(src)?' ATENCIÓN: hay líneas que parecen acordes, pero la casilla está desmarcada.':''))+(fixed.count?' '+fixed.count+' apóstrofes (?) corregidos.':'')+' Revisa nombres, acordes y vista previa antes de guardar.';
+  };
+  let suggestArmed=false;
+  ms('suggest').onclick=()=>{
+    if(!manualBlocks.length){ms('status').textContent='Primero pulsa Organizar partes.';return;}
+    const custom=manualBlocks.some(b=>!/^(Parte \d+|Letra)$/i.test(b.title.trim()));
+    if(custom&&!suggestArmed){suggestArmed=true;ms('status').textContent='Ya hay partes con nombre propio. Pulsa otra vez Proponer para sustituirlas por la propuesta automática.';return;}
+    suggestArmed=false;
+    const r=manualSuggest(manualBlocks.map(b=>b.body).join('\n\n'));
+    manualBlocks=r.blocks;renderManualBlocks();
+    ms('status').textContent=manualBlocks.length+(manualBlocks.length===1?' parte. ':' partes. ')+r.note;
+  };
+  ms('add').onclick=()=>{manualBlocks.push({title:'Parte '+(manualBlocks.length+1),body:''});renderManualBlocks();};
+  ms('insert').onclick=()=>{if(!manualTarget){ms('status').textContent='Toca primero el lugar de la letra donde va el acorde.';return;}const {area,block}=manualTarget;const start=area.selectionStart;const chord='['+ms('root').value+ms('quality').value+']';area.value=area.value.slice(0,start)+chord+area.value.slice(start);block.body=area.value;refreshManualPreview();area.focus();area.setSelectionRange(start+chord.length,start+chord.length);};
+  ms('review').onclick=()=>{
+    if(!ms('title').value.trim()||!manualBlocks.length){ms('status').textContent='Indica título y organiza al menos una parte.';return;}
+    if(manualBlocks.some(b=>!b.title.trim())){ms('status').textContent='Todas las partes deben tener nombre.';return;}
+    (manualDialog.hidden=true);openEditor(null);manualImportPending=true;document.getElementById('manual-enable-ableton').parentElement.hidden=false;
+    {const st=document.getElementById('f-status');if(st&&!st.value)st.value='proposed';}fTitle.value=ms('title').value.trim();fArtist.value=ms('artist').value.trim();fContent.value=manualContent(manualBlocks);editorSectionTimes=[];updatePreview();
+    const durTxt=ms('dur').value.trim();if(ms('bpm').value.trim())fBpm.value=ms('bpm').value.trim();if(durTxt)fDuration.value=durTxt;
+    if(durTxt&&parseDurationSeconds(durTxt))applyEstimatedSectionTimes();
+    ms('status').textContent='Borrador enviado al editor. Pulsa Guardar allí para conservarlo.';
+  };
+  const manualEnableLabel=document.createElement('label');manualEnableLabel.hidden=true;
+  manualEnableLabel.innerHTML='<input type="checkbox" id="manual-enable-ableton"> Ya he configurado y comprobado escena, pistas y sonidos: habilitar Ableton al guardar.';
+  document.getElementById('btn-save-song').before(manualEnableLabel);
 
 })();
 </script>
