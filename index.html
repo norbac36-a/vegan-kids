@@ -3938,6 +3938,40 @@ Sintes = -2 +20"></textarea>
     else if(e.key === 'Escape'){ closeStage(); }
   });
 
+  /* ---- Pedal MIDI (por el ayudante) ----
+     El ayudante lee el pedal USB conectado al portátil y guarda las pulsaciones;
+     aquí se piden cada 0,3 s mientras el escenario está abierto. Acciones:
+     prev/next = canción anterior/siguiente; scroll_up/scroll_down = mover la letra. */
+  let pedalLast = null, pedalBusy = false;
+  function handlePedalEvent(ev){
+    if(stageEl.classList.contains('hidden')) return;
+    if(!manualDialog.hidden || !editorOverlay.classList.contains('hidden')) return;
+    const a = ev && ev.action;
+    if(a === 'next') document.getElementById('btn-next-song').click();
+    else if(a === 'prev') document.getElementById('btn-prev-song').click();
+    else if(a === 'scroll_down') lyricsScroll.scrollBy({ top: Math.round(lyricsScroll.clientHeight * 0.6), behavior: 'smooth' });
+    else if(a === 'scroll_up') lyricsScroll.scrollBy({ top: -Math.round(lyricsScroll.clientHeight * 0.6), behavior: 'smooth' });
+  }
+  async function pedalPollOnce(){
+    if(pedalBusy || !abletonConfig.url || stageEl.classList.contains('hidden')) return;
+    pedalBusy = true;
+    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 1200) : null;
+    try{
+      const base = abletonConfig.url.replace(/\/+$/, '') + '/pedal-events';
+      const res = await fetch(pedalLast === null ? base : `${base}?since=${pedalLast}`,
+        { signal: controller ? controller.signal : undefined });
+      const data = await res.json();
+      if(pedalLast === null || data.last < pedalLast){ pedalLast = data.last || 0; }
+      else {
+        (data.events || []).forEach(handlePedalEvent);
+        if(data.last > pedalLast) pedalLast = data.last;
+      }
+    }catch(e){ /* sin ayudante o sin pedal: no pasa nada */ }
+    finally{ if(timer) clearTimeout(timer); pedalBusy = false; }
+  }
+  setInterval(pedalPollOnce, 300);
+
   /* ---- Tamaño de letra ---- */
   function applyScale(){
     lyricsContent.style.setProperty('--scale', currentScale);
