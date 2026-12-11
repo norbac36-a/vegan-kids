@@ -755,6 +755,16 @@
     </div><!-- /panel media -->
 
     <div class="editor-tab-panel hidden" data-etab-panel="ableton">
+    <div class="field" id="f-ableton-automation-field">
+      <label style="display:flex;align-items:center;gap:8px;">
+        <input type="checkbox" id="f-ableton-automation-enabled" style="width:auto;">
+        Activar automatización de Ableton para esta canción
+      </label>
+      <label for="f-ableton-scene">Escena principal de Ableton (índice desde 0)</label>
+      <input type="number" id="f-ableton-scene" step="1" min="0" placeholder="Ej.: 0 para la primera escena">
+      <span class="help-text">Solo se enviarán órdenes automáticas si activas esta casilla. La escena se deja vacía si no quieres lanzar ninguna. Los datos antiguos no se activan automáticamente: así evitamos disparar una escena equivocada al abrir una canción.</span>
+    </div>
+
     <div class="field" id="f-ableton-field">
       <label for="f-ableton-pitch">Pitch automático en Ableton (semitonos)</label>
       <input type="number" id="f-ableton-pitch" step="1" value="0" placeholder="0">
@@ -1366,6 +1376,7 @@ Sintes = -2 +20"></textarea>
         songs.length = 0;
         result.songs.forEach(s => songs.push(s));
         migrateStatus(songs);
+        migrateAbleton(songs);
         safeStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
         renderList();
         if(!document.getElementById('stage').classList.contains('hidden')){
@@ -1438,7 +1449,21 @@ Sintes = -2 +20"></textarea>
     return list;
   }
 
-  let songs = migrateStatus(loadSongs());
+  // Migración Ableton (una sola vez por canción): las canciones que nunca han
+  // tenido la casilla de automatización conservan el comportamiento de antes:
+  // automatización activada y escena = posición actual en la lista (índice
+  // desde 0). Desde ese momento la escena queda fija en la canción. Si el campo
+  // ya existe (true o false), no se toca.
+  function migrateAbleton(list){
+    list.forEach((s,i) => {
+      if(!s || typeof s !== 'object' || typeof s.abletonAutomationEnabled === 'boolean') return;
+      s.abletonAutomationEnabled = true;
+      if(!(Number.isInteger(s.abletonScene) && s.abletonScene >= 0)) s.abletonScene = i;
+    });
+    return list;
+  }
+
+  let songs = migrateAbleton(migrateStatus(loadSongs()));
 
   const DEFAULT_CONTENT = "## Intro\n[E] [Bm7] [D9] [A] x4\n\n## Verse 1\n[E]Cause it's a [Bm7]bittersweet [D9]symphony[A], this life";
 
@@ -2141,6 +2166,8 @@ Sintes = -2 +20"></textarea>
   const fSectionType = document.getElementById('f-section-type');
   const btnInsertSection = document.getElementById('btn-insert-section');
   const fAbletonPitch = document.getElementById('f-ableton-pitch');
+  const fAbletonAutomationEnabled = document.getElementById('f-ableton-automation-enabled');
+  const fAbletonScene = document.getElementById('f-ableton-scene');
   const fPianoModel = document.getElementById('f-piano-model');
   const fHammondKeyboard = document.getElementById('f-hammond-keyboard');
   const fProphetPreset = document.getElementById('f-prophet-preset');
@@ -2210,6 +2237,8 @@ Sintes = -2 +20"></textarea>
     fColorHex.value = color;
     fContent.value = song ? song.content || '' : DEFAULT_CONTENT;
     fAbletonPitch.value = (song && song.abletonPitchOffset) ? song.abletonPitchOffset : 0;
+    fAbletonAutomationEnabled.checked = !song || song.abletonAutomationEnabled === true;
+    fAbletonScene.value = (song && Number.isInteger(song.abletonScene) && song.abletonScene >= 0) ? song.abletonScene : '';
     fPianoModel.value = (song && song.pianoModel !== undefined && song.pianoModel !== null) ? String(song.pianoModel) : '';
     fHammondKeyboard.value = (song && typeof song.hammondKeyboard === 'string') ? song.hammondKeyboard : '';
     fProphetKeyboard.value = (song && typeof song.prophetKeyboard === 'string') ? song.prophetKeyboard : '';
@@ -2839,6 +2868,8 @@ Sintes = -2 +20"></textarea>
         .filter(s => s.url),
       color,
       content: fContent.value,
+      abletonAutomationEnabled: !!fAbletonAutomationEnabled.checked,
+      abletonScene: fAbletonScene.value.trim() === '' ? null : Math.max(0, parseInt(fAbletonScene.value, 10) || 0),
       abletonPitchOffset: parseInt(fAbletonPitch.value, 10) || 0,
       pianoModel: fPianoModel.value === '' ? null : parseInt(fPianoModel.value, 10),
       hammondPreset: null,
@@ -2961,14 +2992,70 @@ Sintes = -2 +20"></textarea>
   // añaden pistas nuevas al principio de la sesión de Ableton (como las 3
   // de los samplers), no hay que ir canción por canción corrigiendo a mano
   // los números guardados de cada una.
+
+  // Órdenes de este dispositivo, una por una. La respuesta del puente no
+  // certifica el estado audible de Live. Nunca se reintenta automáticamente.
+  function createAbletonQueue(send, onError){
+    let generation=0, pending=[], running=false;
+    async function drain(){
+      if(running) return;
+      running=true;
+      try{
+        while(pending.length){
+          const item=pending.shift();
+          if(item.generation!==generation) continue;
+          try{ await send(item.url,item.body); }
+          catch(error){
+            pending=[];
+            onError(error);
+            break;
+          }
+        }
+      }finally{ running=false; }
+    }
+    return {
+      reset(){ generation++; pending=[]; },
+      enqueue(url,body){
+        pending.push({url,body:JSON.stringify(body),generation});
+        Promise.resolve().then(drain);
+      }
+    };
+  }
+  async function sendAbletonCommand(url,body){
+    const controller=typeof AbortController!=='undefined'?new AbortController():null;
+    let timer;
+    try{
+      await Promise.race([
+        (async()=>{
+          const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+            body,signal:controller?controller.signal:undefined});
+          if(!response.ok) throw new Error('HTTP '+response.status);
+          const result=await response.json();
+          if(!result || result.ok!==true) throw new Error('El ayudante no confirmó la petición');
+          return result;
+        })(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{
+          if(controller) controller.abort();
+          reject(new Error('Tiempo de espera agotado'));
+        },4000);})
+      ]);
+    }finally{clearTimeout(timer);}
+  }
+  const abletonCommands=createAbletonQueue(sendAbletonCommand, error=>{
+    console.warn('ACORDA: orden de Ableton sin confirmar',error);
+    showToast('No se ha confirmado el cambio en Ableton. Revisa el sonido y la conexión. Se han descartado las órdenes pendientes; no se reintenta automáticamente.',4000);
+  });
+
   function notifyAbleton(sceneIndex, transpose, chainSelectors, activeTracks, preparedTracks, pianoModel, hammondPreset, hammondKeyboard, prophetPreset, fsvrPreset, prophetKeyboard){
-    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
+    if(!songs[currentIndex] || songs[currentIndex].abletonAutomationEnabled !== true) return;
+    if(songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/song-change';
-    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
     const trackOffset = abletonConfig.trackOffset || 0;
-    const body = { scene: sceneIndex + abletonConfig.offset, transpose: transpose };
+    const song = songs[currentIndex];
+    const body = { transpose: transpose };
+    const assignedScene = Number.isInteger(song.abletonScene) && song.abletonScene >= 0 ? song.abletonScene : null;
+    if(assignedScene !== null) body.scene = assignedScene + abletonConfig.offset;
     if(Array.isArray(chainSelectors) && chainSelectors.length){
       body.chainSelectors = chainSelectors.map(c => ({ track: c.track + trackOffset, value: c.value }));
     }
@@ -2986,13 +3073,7 @@ Sintes = -2 +20"></textarea>
     if(typeof prophetKeyboard === 'string' && prophetKeyboard) body.prophetKeyboard = prophetKeyboard;
     if(prophetPreset !== undefined && prophetPreset !== null) body.prophetPreset = prophetPreset;
     if(fsvrPreset !== undefined && fsvrPreset !== null) body.fsvrPreset = fsvrPreset;
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller ? controller.signal : undefined,
-    }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
-      .finally(() => { if(timer) clearTimeout(timer); });
+    abletonCommands.enqueue(url, body);
   }
 
   // Botones de "cambio de sonido en directo" (song.liveTriggers) y las
@@ -3001,41 +3082,27 @@ Sintes = -2 +20"></textarea>
   // dispara la escena que le digas, TAL CUAL, sin sumarle abletonConfig.offset
   // (a propósito: esos números se escriben a mano mirando Ableton).
   function notifyMidSceneChange(scene){
-    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
+    if(!songs[currentIndex] || songs[currentIndex].abletonAutomationEnabled !== true) return;
+    if(songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/mid-scene-change';
-    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scene: scene }),
-      signal: controller ? controller.signal : undefined,
-    }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
-      .finally(() => { if(timer) clearTimeout(timer); });
+    abletonCommands.enqueue(url, {scene});
   }
 
   // Botones en directo que mutean/activan pistas (p.ej. "Piano = +2 -20"):
   // los números son los de Ableton (desde 1) y llevan el mismo "Desfase de
   // pista" que Pistas activas/preparadas.
   function notifyMidTracks(mute, unmute, metro, clips, stops){
-    if(songs[currentIndex] && songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
+    if(!songs[currentIndex] || songs[currentIndex].abletonAutomationEnabled !== true) return;
+    if(songs[currentIndex].manualSoundsPending){showToast('Sonidos pendientes: no se envían órdenes a Ableton.');return;}
     if(!abletonConfig.url) return;
     const off = abletonConfig.trackOffset || 0;
     const url = abletonConfig.url.replace(/\/+$/, '') + '/mid-tracks';
-    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
-    fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign(
-        { mute: (mute || []).map(n => n + off), unmute: (unmute || []).map(n => n + off) },
-        (metro === true || metro === false) ? { metronome: metro } : {},
-        (clips && clips.length) ? { clips: clips.map(c => ({ track: c.track + off, scene: c.scene })) } : {},
-        (stops && stops.length) ? { stops: stops.map(n => n + off) } : {})),
-      signal: controller ? controller.signal : undefined,
-    }).catch(() => { /* sin conexión con el ayudante: no pasa nada, seguimos */ })
-      .finally(() => { if(timer) clearTimeout(timer); });
+    abletonCommands.enqueue(url, Object.assign(
+      {mute:(mute||[]).map(n=>n+off),unmute:(unmute||[]).map(n=>n+off)},
+      (metro===true||metro===false)?{metronome:metro}:{},
+      (clips&&clips.length)?{clips:clips.map(c=>({track:c.track+off,scene:c.scene}))}:{},
+      (stops&&stops.length)?{stops:stops.map(n=>n+off)}:{}));
   }
 
   const liveTriggerRow = document.getElementById('live-trigger-row');
@@ -3055,7 +3122,7 @@ Sintes = -2 +20"></textarea>
         if(t.scene !== null && t.scene !== undefined) notifyMidSceneChange(t.scene);
         if((t.mute && t.mute.length) || (t.unmute && t.unmute.length) || t.metro === true || t.metro === false
            || (t.clips && t.clips.length) || (t.stops && t.stops.length)) notifyMidTracks(t.mute, t.unmute, t.metro, t.clips, t.stops);
-        showToast(`Sonido: ${t.label}`);
+        showToast(`Solicitado: ${t.label}`);
       });
       liveTriggerRow.appendChild(btn);
     });
@@ -3086,6 +3153,8 @@ Sintes = -2 +20"></textarea>
       offset: parseInt(abletonOffsetInput.value, 10) || 0,
       trackOffset: parseInt(abletonTrackOffsetInput.value, 10) || 0,
     };
+    abletonCommands.reset();
+    resetPedalSession();
     saveAbletonConfig(abletonConfig);
     showToast('Ajustes de Ableton guardados.');
     closeAbletonSettings();
@@ -3210,6 +3279,7 @@ Sintes = -2 +20"></textarea>
         } else {
           songs = songs.concat(data);
         }
+        migrateAbleton(songs);
         saveSongs();
         renderList();
         showToast('Repertorio importado.');
@@ -3602,6 +3672,7 @@ Sintes = -2 +20"></textarea>
   }, 200);
 
   function openStage(startIndex, opts){
+    resetPedalSession();
     if(songs.length === 0){
       showToast('Añade al menos una canción primero.');
       return;
@@ -3649,6 +3720,9 @@ Sintes = -2 +20"></textarea>
   }
 
   function closeStage(){
+    abletonCommands.reset();
+    resetPedalSession();
+    cancelPedalScroll();
     exitFullscreen();
     stopAutoscroll();
     stopMetronome();
@@ -3661,6 +3735,8 @@ Sintes = -2 +20"></textarea>
   }
 
   function renderStageSong(){
+    abletonCommands.reset();
+    cancelPedalScroll();
     const song = songs[currentIndex];
     if(!song) return;
     stopAutoscroll();
@@ -3942,7 +4018,10 @@ Sintes = -2 +20"></textarea>
      El ayudante lee el pedal USB conectado al portátil y guarda las pulsaciones;
      aquí se piden cada 0,3 s mientras el escenario está abierto. Acciones:
      prev/next = canción anterior/siguiente; scroll_up/scroll_down = mover la letra. */
-  let pedalLast = null, pedalBusy = false;
+  let pedalLast = null, pedalBusy = false, pedalSession = 0;
+  function resetPedalSession(){pedalLast=null;pedalSession++;}
+  function cancelPedalScroll(){pedalScrollAnim=null;pedalScrollResume=false;}
+
   function handlePedalEvent(ev){
     if(stageEl.classList.contains('hidden')) return;
     if(!manualDialog.hidden || !editorOverlay.classList.contains('hidden')) return;
@@ -3983,9 +4062,10 @@ Sintes = -2 +20"></textarea>
     const from = pedalScrollAnim ? pedalScrollAnim.to : lyricsScroll.scrollTop;
     const to = Math.min(maxScroll, Math.max(0, from + dir * Math.round(lyricsScroll.clientHeight * 0.6)));
     const start = performance.now(), dur = 250, begin = lyricsScroll.scrollTop;
-    pedalScrollAnim = { to };
+    const animation = {to};
+    pedalScrollAnim = animation;
     function frame(now){
-      if(!pedalScrollAnim || pedalScrollAnim.to !== to) return; // sustituida por otra pulsación
+      if(pedalScrollAnim !== animation) return; // sustituida por otra pulsación
       const t = Math.min(1, (now - start) / dur);
       lyricsScroll.scrollTop = begin + (to - begin) * (1 - Math.pow(1 - t, 3));
       if(t < 1){ requestAnimationFrame(frame); return; }
@@ -3996,23 +4076,35 @@ Sintes = -2 +20"></textarea>
   }
   let pedalScrollResume = false;
   async function pedalPollOnce(){
-    if(pedalBusy || !abletonConfig.url || stageEl.classList.contains('hidden')) return;
-    pedalBusy = true;
-    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 1200) : null;
+    if(pedalBusy || !abletonConfig.url || stageEl.classList.contains('hidden') || document.hidden) return;
+    pedalBusy=true;
+    const session=pedalSession, sourceUrl=abletonConfig.url;
+    const controller=typeof AbortController!=='undefined'?new AbortController():null;
+    const timer=controller?setTimeout(()=>controller.abort(),1200):null;
     try{
-      const base = abletonConfig.url.replace(/\/+$/, '') + '/pedal-events';
-      const res = await fetch(pedalLast === null ? base : `${base}?since=${pedalLast}`,
-        { signal: controller ? controller.signal : undefined });
-      const data = await res.json();
-      if(pedalLast === null || data.last < pedalLast){ pedalLast = data.last || 0; }
-      else {
-        (data.events || []).forEach(handlePedalEvent);
-        if(data.last > pedalLast) pedalLast = data.last;
+      const base=sourceUrl.replace(/\/+$/,'')+'/pedal-events';
+      const res=await fetch(pedalLast===null?base:`${base}?since=${pedalLast}`,
+        {cache:'no-store',signal:controller?controller.signal:undefined});
+      if(!res.ok) throw new Error('HTTP '+res.status);
+      const data=await res.json();
+      if(session!==pedalSession || sourceUrl!==abletonConfig.url || stageEl.classList.contains('hidden') || document.hidden) return;
+      if(!data || data.ok!==true || !Number.isSafeInteger(data.last) || data.last<0 || !Array.isArray(data.events)) throw new Error('Respuesta de pedal inválida');
+      if(pedalLast===null || data.last<pedalLast){pedalLast=data.last;return;}
+      const events=data.events.filter(ev=>ev&&Number.isSafeInteger(ev.id)&&ev.id>pedalLast&&ev.id<=data.last)
+        .sort((a,b)=>a.id-b.id);
+      for(const ev of events){
+        if(ev.id<=pedalLast) continue;
+        pedalLast=ev.id;
+        if(['prev','next','scroll_up','scroll_down'].includes(ev.action))handlePedalEvent(ev);
       }
-    }catch(e){ /* sin ayudante o sin pedal: no pasa nada */ }
-    finally{ if(timer) clearTimeout(timer); pedalBusy = false; }
+      pedalLast=Math.max(pedalLast,data.last);
+    }catch(e){if(session===pedalSession)pedalLast=null;}
+    finally{if(timer)clearTimeout(timer);pedalBusy=false;}
   }
+  document.addEventListener('visibilitychange',()=>{
+    resetPedalSession();
+    if(document.hidden)cancelPedalScroll();
+  });
   setInterval(pedalPollOnce, 300);
 
   /* ---- Tamaño de letra ---- */
@@ -4631,6 +4723,7 @@ Sintes = -2 +20"></textarea>
     if(practiceMode) postToYoutube('pause');
   }
 
+
   // Al llegar al final de la letra: simplemente paramos. Antes pasaba sola
   // a la siguiente canción, pero a petición de Albert ya no lo hace — la
   // banda decide cuándo cambiar de tema.
@@ -5058,6 +5151,7 @@ Sintes = -2 +20"></textarea>
       songs.length = 0;
       nuevoOrden.forEach(s => songs.push(s));
     }
+    migrateAbleton(songs);
     safeStorage.setItem(SEED_KEY, "3");
     saveSongs();
     renderList();
@@ -5119,11 +5213,11 @@ Sintes = -2 +20"></textarea>
     if(to!==at)manualSnapped++;
     return to;
   }
-  function splitManualSong(text,single){
+  function splitManualSong(text,single,detectBare=false){
     const raw=manualNormalize(text).split('\n');
     const lines=[];
     raw.forEach((l,i)=>{
-      const t=l.trim();const m=(t.startsWith('[')||t.startsWith('##'))?null:t.match(manualNameRe);
+      const t=l.trim();const m=(!detectBare||t.startsWith('[')||t.startsWith('##'))?null:t.match(manualNameRe);
       if(m){
         const label=manualCap(m[1])+(m[2]?' '+m[2]:'');const colon=!!m[3];const rest=m[4].trim();
         const prevBlank=i===0||!raw[i-1].trim();const nextFilled=!!(raw[i+1]&&raw[i+1].trim());
@@ -5191,9 +5285,11 @@ Sintes = -2 +20"></textarea>
   }
   function manualContent(blocks){return blocks.map(b=>'## '+b.title.replace(/[\r\n]/g,' ')+'\n'+b.body).join('\n\n');}
   const manualDialog=document.createElement('div');manualDialog.hidden=true;manualDialog.setAttribute('role','dialog');manualDialog.setAttribute('aria-modal','true');manualDialog.setAttribute('aria-label','Importar lletra i acords');manualDialog.id='manual-song-dialog';
-  manualDialog.innerHTML=`<h2>Añadir letra y acordes <small>(importador v7)</small></h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra. Los acordes los aportas tú.</p>
+  manualDialog.innerHTML=`<h2>Añadir letra y acordes <small>(revisión 09/12)</small></h2><p>Sin IA. Usa [Estribillo] o ## Estribillo para marcar secciones y conservar sus párrafos. Sin etiquetas, separa por párrafos. Final, Coro o Puente sin marcas se conservan como letra salvo que actives su detección. Los acordes los aportas tú.</p>
   <label>Título<input id="ms-title" maxlength="200"></label><label>Artista<input id="ms-artist" maxlength="200"></label><label>BPM (opcional)<input id="ms-bpm" inputmode="numeric" placeholder="80"></label><label>Duración mm:ss (opcional; sirve para estimar los tiempos de sección)<input id="ms-dur" placeholder="4:30"></label>
   <label>Letra con acordes, si los tienes<textarea id="ms-source" rows="7" placeholder="[Estrofa]\n[Am]Tu letra...\n\n[Estribillo]\n[C]Tu letra..."></textarea></label>
+  <label><input type="checkbox" id="ms-bare-headings"> Detectar nombres de sección sin marcas (puede confundir palabras de la letra)</label>
+  <label><input type="checkbox" id="ms-fix-apostrophes"> Reparar ? que sustituyen apóstrofos (solo si el texto está dañado; revisa el resultado)</label>
   <label><input type="checkbox" id="ms-single"> Una sola sección (no separar por párrafos; útil si la letra no trae Estrofa/Estribillo)</label><label><input type="checkbox" id="ms-above"> Convertir acordes situados encima de la letra (revisa la alineación)</label><button type="button" id="ms-split">Organizar partes</button> <button type="button" id="ms-suggest">Proponer Intro / Estrofa / Estribillo</button><p id="ms-status" role="status" aria-live="polite"></p>
   <div id="ms-blocks"></div><h3 id="ms-preview-title" hidden>Vista previa</h3><div class="preview-box" id="ms-preview" hidden></div>
   <div id="ms-chords" hidden><label>Acorde<select id="ms-root"></select><select id="ms-quality"></select></label><button type="button" id="ms-insert">Insertar acorde donde está el cursor</button><p>Selecciona primero una posición en la letra de una parte. También puedes escribir [Am], [G7] o [D/F#].</p></div>
@@ -5231,9 +5327,9 @@ Sintes = -2 +20"></textarea>
   ms('split').onclick=()=>{
     if(manualBlocks.length&&!splitArmed){splitArmed=true;ms('status').textContent='Pulsa otra vez Organizar partes para sustituir el borrador por el texto inicial.';return;}
     splitArmed=false;
-    const fixed=manualFixApostrophes(ms('source').value);const src=fixed.text;
+    const fixed=ms('fix-apostrophes').checked?manualFixApostrophes(ms('source').value):{text:ms('source').value,count:0};const src=fixed.text;
     let autoSingle=false;let sugNote='';
-    manualBlocks=splitManualSong(src,ms('single').checked);
+    manualBlocks=splitManualSong(src,ms('single').checked,ms('bare-headings').checked);
     const auto=!aboveTouched&&manualBlocks.some(b=>hasAboveChords(b.body));if(auto)ms('above').checked=true;
     manualSnapped=0;manualChordLines=0;let converted=false;
     if(ms('above').checked){manualBlocks=manualBlocks.map(b=>({...b,body:convertAboveChords(b.body)}));converted=true;}
