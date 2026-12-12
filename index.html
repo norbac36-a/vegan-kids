@@ -4031,14 +4031,15 @@ Sintes = -2 +20"></textarea>
     else if(a === 'prev') document.getElementById('btn-prev-song').click();
     else if(a === 'scroll_down') pedalScrollBy(1);
     else if(a === 'scroll_up') pedalScrollBy(-1);
-    else if(a === 'play') relaunchCurrentSong();
+    else if(a === 'play'){ relaunchCurrentSong(); if(!autoscrolling) startAutoscroll(); }
     else if(a === 'stop') stopAllClips();
     else if(a === 'metro') toggleMetronome();
     else if(typeof a === 'string' && /^live[1-9]$/.test(a)) triggerLiveButton(parseInt(a.slice(4), 10) - 1);
   }
 
   // Botón PLAY del KeyLab: vuelve a mandar a Ableton lo mismo que al abrir la
-  // canción actual (escena, pistas, sonidos de rack...), sin cambiar de canción.
+  // canción actual (escena, pistas, sonidos de rack...), sin cambiar de canción,
+  // y engancha el scroll automático de la letra (si ya iba, lo deja como está).
   function relaunchCurrentSong(){
     const song = songs[currentIndex];
     if(!song) return;
