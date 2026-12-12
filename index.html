@@ -4031,6 +4031,37 @@ Sintes = -2 +20"></textarea>
     else if(a === 'prev') document.getElementById('btn-prev-song').click();
     else if(a === 'scroll_down') pedalScrollBy(1);
     else if(a === 'scroll_up') pedalScrollBy(-1);
+    else if(a === 'play') relaunchCurrentSong();
+    else if(a === 'stop') stopAllClips();
+    else if(a === 'metro') toggleMetronome();
+    else if(typeof a === 'string' && /^live[1-9]$/.test(a)) triggerLiveButton(parseInt(a.slice(4), 10) - 1);
+  }
+
+  // Botón PLAY del KeyLab: vuelve a mandar a Ableton lo mismo que al abrir la
+  // canción actual (escena, pistas, sonidos de rack...), sin cambiar de canción.
+  function relaunchCurrentSong(){
+    const song = songs[currentIndex];
+    if(!song) return;
+    notifyAbleton(currentIndex, abletonPitchFor(song), song.chainSelectors, song.activeTracks, song.preparedTracks, song.pianoModel, null, song.hammondKeyboard, song.prophetPreset, song.fsvrPreset, song.prophetKeyboard);
+    if(Array.isArray(song.extraLoadScenes)) song.extraLoadScenes.forEach(scene => notifyMidSceneChange(scene));
+  }
+  // Botón STOP del KeyLab: para todos los clips de Ableton (no toca el transporte
+  // ni silencia pistas). Va por la misma cola que el resto de órdenes.
+  function stopAllClips(){
+    if(!abletonConfig.url) return;
+    abletonCommands.enqueue(abletonConfig.url.replace(/\/+$/, '') + '/stop-all', {});
+  }
+  // Botón del metrónomo del KeyLab: el ayudante mira si el metrónomo de Ableton
+  // está encendido y lo pone al revés.
+  function toggleMetronome(){
+    if(!abletonConfig.url) return;
+    abletonCommands.enqueue(abletonConfig.url.replace(/\/+$/, '') + '/metro-toggle', {});
+  }
+  // live1..live9 del KeyLab: pulsa el botón en directo número N de la canción
+  // (los de la fila de "cambios de sonido"), igual que tocarlo en pantalla.
+  function triggerLiveButton(i){
+    const btn = liveTriggerRow.children[i];
+    if(btn) btn.click(); else showToast('No hi ha botó en directe ' + (i + 1));
   }
   // Scroll con el pedal. Si el autoscroll está en marcha, se para mientras
   // se mueve la letra (si no, su siguiente fotograma sobrescribe el scrollTop
@@ -4046,7 +4077,7 @@ Sintes = -2 +20"></textarea>
       pedalToastEl.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.75);color:#fff;font:600 16px system-ui;pointer-events:none;opacity:0;transition:opacity .15s';
       document.body.appendChild(pedalToastEl);
     }
-    const names = { next:'▶ següent', prev:'◀ anterior', scroll_down:'⬇ scroll', scroll_up:'⬆ scroll' };
+    const names = { next:'▶ següent', prev:'◀ anterior', scroll_down:'⬇ scroll', scroll_up:'⬆ scroll', play:'▶ play (relança)', stop:'■ stop (tot)', metro:'🎚 metrònom', live1:'● directe 1', live2:'● directe 2', live3:'● directe 3', live4:'● directe 4' };
     const sc = Math.round(lyricsScroll.scrollHeight - lyricsScroll.clientHeight);
     pedalToastEl.textContent = '🦶 ' + (names[a] || a) + (a && a.indexOf('scroll') === 0 ? ' (recorregut ' + sc + 'px)' : '');
     pedalToastEl.style.opacity = '1';
@@ -4095,7 +4126,7 @@ Sintes = -2 +20"></textarea>
       for(const ev of events){
         if(ev.id<=pedalLast) continue;
         pedalLast=ev.id;
-        if(['prev','next','scroll_up','scroll_down'].includes(ev.action))handlePedalEvent(ev);
+        if(['prev','next','scroll_up','scroll_down','play','stop','metro'].includes(ev.action)||/^live[1-9]$/.test(ev.action))handlePedalEvent(ev);
       }
       pedalLast=Math.max(pedalLast,data.last);
     }catch(e){if(session===pedalSession)pedalLast=null;}
