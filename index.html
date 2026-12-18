@@ -849,12 +849,13 @@
     </div>
 
     <div class="field" id="f-fsvr-preset-field">
-      <label for="f-fsvr-preset">FSVR (sonido de Hammond, opcional)</label>
+      <label for="f-fsvr-preset">FSVR (sonido, opcional)</label>
       <select id="f-fsvr-preset">
         <option value="">— (no tocar, dejar como estaba)</option>
         <option value="1">1 · Hammond 1</option>
         <option value="2">2 · Hammond 2</option>
         <option value="3">3 · Hammond 3</option>
+        <option value="4">4 · Wurli Dirty (B027, piano eléctrico)</option>
       </select>
       <span class="help-text">
         Qué sonido del FSVR se carga al abrir esta canción.
@@ -4271,12 +4272,22 @@ Sintes = -2 +20"></textarea>
     // contenido debajo (cerca ya del final de la letra) — no se puede
     // scrollear más allá del final aunque la cabecera "pida" más. Lo
     // acotamos a maxScroll para no desbordar el recorrido real.
+    // En modo "solo acordes" las secciones duplicadas están ocultas
+    // (display:none): su cabecera no tiene posición real (mide 0 y, peor,
+    // depende del scroll actual), lo que dejaba el autoscroll atascado o
+    // volviendo arriba. Para esas se reutiliza la posición de la sección
+    // anterior: la pantalla se queda donde está hasta la siguiente visible.
+    let prevTop = 0;
     let points = song.sectionTimes
       .map((sec, idx) => {
         if(!Number.isFinite(sec) || sec < 0) return null;
         const el = titleEls[idx];
         if(!el) return null;
-        return { sec, top: Math.min(maxScroll, Math.max(0, topWithinLyricsScroll(el))), title: el.textContent, idx };
+        const top = el.offsetParent === null
+          ? prevTop
+          : Math.min(maxScroll, Math.max(0, topWithinLyricsScroll(el)));
+        prevTop = top;
+        return { sec, top, title: el.textContent, idx };
       })
       .filter(Boolean);
     if(!points.length) return null;
@@ -4337,6 +4348,9 @@ Sintes = -2 +20"></textarea>
       if(points[i].idx >= 0 && elapsedSec >= points[i].sec - 0.001) curPos = i;
     }
     if(curPos < 0) return scrollTopForElapsed(points, elapsedSec);
+    // Solo acordes: las líneas de letra están ocultas (no tienen posición),
+    // así que se coloca por las cabeceras de sección, que sí se ven.
+    if(lyricsContent.classList.contains('chords-only')) return scrollTopForElapsed(points, elapsedSec);
     const cur = points[curPos];
     const next = points[curPos + 1];
     const sectionBlocks = lyricsContent.querySelectorAll(`.chord-lyric-block[data-section-idx="${cur.idx}"]`);
@@ -4389,6 +4403,7 @@ Sintes = -2 +20"></textarea>
       if(points[i].top <= top + 0.5) curPos = i;
     }
     if(curPos < 0) return elapsedForScrollTop(points, top);
+    if(lyricsContent.classList.contains('chords-only')) return elapsedForScrollTop(points, top);
     const cur = points[curPos];
     const next = points[curPos + 1];
     const sectionBlocks = lyricsContent.querySelectorAll(`.chord-lyric-block[data-section-idx="${cur.idx}"]`);
