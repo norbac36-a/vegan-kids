@@ -336,11 +336,19 @@
      siempre encima de la letra, a todo lo ancho, con una altura máxima para
      no comerse la pantalla (la letra sigue teniendo su propio scroll justo
      debajo, igual que en directo). */
-  #practice-video{display:none;flex:0 0 auto;max-height:34vh;border-bottom:1px solid var(--border);
+  #practice-video{display:none;flex:0 0 auto;max-height:44vh;border-bottom:1px solid var(--border);
     background:var(--panel);padding:10px 16px;overflow-y:auto;}
   #practice-video.visible{display:flex;gap:14px;align-items:flex-start;}
-  #practice-video .pv-frame-wrap{position:relative;width:min(100%, 420px);flex:1 1 320px;
+  #practice-video .pv-main{flex:1 1 320px;width:min(100%, 420px);min-width:0;}
+  #practice-video .pv-frame-wrap{position:relative;width:100%;
     padding-top:min(56.25%, 177px);border-radius:10px;overflow:hidden;background:#000;}
+  #pv-picker{display:none;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+  #pv-picker.visible{display:flex;}
+  #pv-picker .pv-chip{font:inherit;font-size:13px;font-weight:700;padding:8px 14px;min-height:38px;
+    border-radius:999px;border:1px solid var(--border);background:var(--panel-2);color:var(--text);cursor:pointer;}
+  #pv-picker .pv-chip.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  #pv-hint{display:none;font-size:12px;color:var(--text-dim);margin-bottom:6px;line-height:1.4;}
+  #pv-hint.visible{display:block;}
   #practice-video .pv-frame-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
   #practice-video .pv-side{flex:0 0 auto;font-size:12px;color:var(--text-dim);line-height:1.5;
     padding-top:2px;max-width:220px;}
@@ -1084,8 +1092,12 @@ Sintes = -2 +20"></textarea>
   </div>
 
   <div id="practice-video">
-    <div class="pv-frame-wrap" id="pv-frame-wrap"></div>
-    <div class="pv-none hidden" id="pv-none-msg">Esta canción todavía no tiene vídeo de YouTube guardado — añádelo desde «Editar» («Vídeo de YouTube para ensayar»).</div>
+    <div class="pv-main">
+      <div id="pv-picker"></div>
+      <div id="pv-hint">Estás viendo un tutorial: la letra NO va sincronizada con este vídeo. Vuelve a «Ensayo» para que avance sola.</div>
+      <div class="pv-frame-wrap" id="pv-frame-wrap"></div>
+      <div class="pv-none hidden" id="pv-none-msg">Esta canción todavía no tiene vídeo de YouTube guardado — añádelo desde «Editar» («Vídeo de YouTube para ensayar» o «Tutoriales»).</div>
+    </div>
     <div class="pv-side">
       <strong>Modo ensayo</strong>
       La letra avanza sola con los tiempos de sección de la canción, igual que en el escenario.
@@ -2010,7 +2022,7 @@ Sintes = -2 +20"></textarea>
     entries.forEach(({ song, idx }) => {
       const row = document.createElement('div');
       row.className = 'song-row';
-      const hasVideo = !!extractYoutubeId(song.youtubeUrl);
+      const hasVideo = !!extractYoutubeId(song.youtubeUrl) || (Array.isArray(song.tutorials) && song.tutorials.some(t => extractYoutubeId(t && t.url)));
       row.innerHTML = `
         <button class="play-ic" data-act="open" title="Ensayar">▶</button>
         <div class="swatch" style="background:${song.color || '#1c1c1c'}"></div>
@@ -3326,6 +3338,8 @@ Sintes = -2 +20"></textarea>
   const practiceVideoEl = document.getElementById('practice-video');
   const pvFrameWrap = document.getElementById('pv-frame-wrap');
   const pvNoneMsg = document.getElementById('pv-none-msg');
+  const pvPickerEl = document.getElementById('pv-picker');
+  const pvHintEl = document.getElementById('pv-hint');
   // Barra de "Repetición A-B" (Fase 2, modo ensayo).
   const pvAbBar = document.getElementById('pv-ab-bar');
   const pvMarkABtn = document.getElementById('pv-mark-a');
@@ -3582,7 +3596,49 @@ Sintes = -2 +20"></textarea>
     return lastElapsedSec;
   }
 
-  function updatePracticeVideo(song){
+  // Vídeos disponibles en ensayo: el principal (campo "Vídeo de YouTube
+  // para ensayar", con la letra sincronizada) + los tutoriales cuyo enlace
+  // sea de YouTube. pvSelected es el elegido; el principal es siempre el 0
+  // cuando existe. Con un tutorial elegido la letra NO sigue al vídeo.
+  let pvOptions = [];
+  let pvSelected = 0;
+  function buildPvOptions(song){
+    const out = [];
+    if(!song) return out;
+    const mainId = extractYoutubeId(song.youtubeUrl);
+    if(mainId) out.push({ id: mainId, label: '🎬 Ensayo', main: true });
+    (Array.isArray(song.tutorials) ? song.tutorials : []).forEach((t, i) => {
+      const id = extractYoutubeId(t && t.url);
+      if(id) out.push({ id, label: '📚 ' + ((t.label || '').trim() || ('Tutorial ' + (i + 1))), main: false });
+    });
+    return out;
+  }
+  function pvLyricsFollowVideo(){
+    return !!(pvOptions[pvSelected] && pvOptions[pvSelected].main);
+  }
+  function renderPvPicker(){
+    if(pvOptions.length < 2){
+      pvPickerEl.classList.remove('visible');
+      pvPickerEl.innerHTML = '';
+    } else {
+      pvPickerEl.innerHTML = pvOptions.map((o, i) =>
+        `<button type="button" class="pv-chip${i === pvSelected ? ' active' : ''}" data-i="${i}">${escapeHtml(o.label)}</button>`
+      ).join('');
+      pvPickerEl.classList.add('visible');
+    }
+    const cur = pvOptions[pvSelected];
+    pvHintEl.classList.toggle('visible', !!(cur && !cur.main));
+  }
+  pvPickerEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pv-chip');
+    if(!btn) return;
+    const i = parseInt(btn.dataset.i, 10);
+    if(isNaN(i) || i === pvSelected || !pvOptions[i]) return;
+    pvSelected = i;
+    updatePracticeVideo(songs[currentIndex], true);
+  });
+
+  function updatePracticeVideo(song, keepSelection){
     pvGeneration++;
     const myGeneration = pvGeneration;
     if(pvPlayer && typeof pvPlayer.destroy === 'function'){
@@ -3596,12 +3652,18 @@ Sintes = -2 +20"></textarea>
     pvNoneMsg.classList.add('hidden');
     resetAbLoop();
     if(!practiceMode){
+      pvOptions = [];
+      pvSelected = 0;
+      renderPvPicker();
       practiceVideoEl.classList.remove('visible');
       pvAbBar.classList.remove('visible');
       return;
     }
     pvAbBar.classList.add('visible');
-    const videoId = song ? extractYoutubeId(song.youtubeUrl) : null;
+    pvOptions = buildPvOptions(song);
+    if(!keepSelection || pvSelected >= pvOptions.length) pvSelected = 0;
+    renderPvPicker();
+    const videoId = pvOptions[pvSelected] ? pvOptions[pvSelected].id : null;
     if(!videoId){
       practiceVideoEl.classList.add('visible');
       pvFrameWrap.classList.add('hidden');
@@ -4723,7 +4785,7 @@ Sintes = -2 +20"></textarea>
         // vídeo. El escenario en directo (sin vídeo) sigue exactamente
         // igual que siempre, con su propio cronómetro independiente.
         let elapsedSec;
-        if(practiceMode && pvPlayer && pvPlayerReady && typeof pvPlayer.getCurrentTime === 'function'){
+        if(practiceMode && pvLyricsFollowVideo() && pvPlayer && pvPlayerReady && typeof pvPlayer.getCurrentTime === 'function'){
           try{
             elapsedSec = pvPlayer.getCurrentTime();
           } catch(e){
