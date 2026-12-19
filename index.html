@@ -4339,17 +4339,33 @@ Sintes = -2 +20"></textarea>
     // depende del scroll actual), lo que dejaba el autoscroll atascado o
     // volviendo arriba. Para esas se reutiliza la posición de la sección
     // anterior: la pantalla se queda donde está hasta la siguiente visible.
-    let prevTop = 0;
+    // En vez de dejar la pantalla quieta durante las secciones ocultas (y
+    // luego dar un salto), repartimos el recorrido entre la última sección
+    // visible y la siguiente visible según su posición en la canción, para
+    // que el scroll avance de forma continua.
+    const rawTops = song.sectionTimes.map((sec, idx) => {
+      const el = titleEls[idx];
+      if(!el || el.offsetParent === null) return null;
+      return Math.min(maxScroll, Math.max(0, topWithinLyricsScroll(el)));
+    });
+    for(let i = 0; i < rawTops.length; i++){
+      if(rawTops[i] != null) continue;
+      let a = i - 1; while(a >= 0 && rawTops[a] == null) a--;
+      let b = i + 1; while(b < rawTops.length && rawTops[b] == null) b++;
+      const ta = a >= 0 ? rawTops[a] : 0;
+      if(b < rawTops.length){
+        const lo = a >= 0 ? a : -1;
+        rawTops[i] = ta + (rawTops[b] - ta) * ((i - lo) / (b - lo));
+      } else {
+        rawTops[i] = ta;
+      }
+    }
     let points = song.sectionTimes
       .map((sec, idx) => {
         if(!Number.isFinite(sec) || sec < 0) return null;
         const el = titleEls[idx];
         if(!el) return null;
-        const top = el.offsetParent === null
-          ? prevTop
-          : Math.min(maxScroll, Math.max(0, topWithinLyricsScroll(el)));
-        prevTop = top;
-        return { sec, top, title: el.textContent, idx };
+        return { sec, top: rawTops[idx], title: el.textContent, idx };
       })
       .filter(Boolean);
     if(!points.length) return null;
